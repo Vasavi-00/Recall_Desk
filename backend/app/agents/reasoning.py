@@ -1,0 +1,188 @@
+"""Outcome-aware troubleshooting reasoning and failed-solution prevention."""
+
+from __future__ import annotations
+
+import re
+from typing import List
+
+from pydantic import BaseModel, Field
+
+from app.agents.issue_classifier import IssueClassification
+from app.memory.models import RetrievedMemoryContext
+
+
+class TroubleshootingPlan(BaseModel):
+    """Structured reasoning state passed to prompt generation and validation."""
+
+    blocked_failed_solutions: List[str] = Field(default_factory=list)
+    prior_successful_solutions: List[str] = Field(default_factory=list)
+    temporarily_successful_solutions: List[str] = Field(default_factory=list)
+    pending_attempts: List[str] = Field(default_factory=list)
+    unconfirmed_ai_suggestions: List[str] = Field(default_factory=list)
+    unresolved_issues: List[str] = Field(default_factory=list)
+    known_preferences: List[str] = Field(default_factory=list)
+    known_constraints: List[str] = Field(default_factory=list)
+    issue_continuity: str = "new_issue"  # new_issue | continuation | recurring_issue | relapsed_resolved_issue | related_issue
+    sentiment: str = "neutral"
+    frustration_level: str = "calm"
+    frustration_signals: List[str] = Field(default_factory=list)
+    technical_level: str = "balanced"
+    detail_preference: str = "balanced"
+    should_run_reflection: bool = False
+    reflection_reason: str | None = None
+    escalation_recommended: bool = False
+    escalation_reason: str | None = None
+
+
+def _normalize_phrase(text: str) -> str:
+    return re.sub(r"[^a-z0-9\s]+", " ", text.lower()).strip()
+
+
+def _significant_tokens(text: str) -> set[str]:
+    stopwords = {
+        "the", "a", "an", "to", "for", "and", "or", "your", "my", "try", "tried",
+        "check", "issue", "problem", "step", "solution", "with", "into", "in", "on",
+    }
+    return {tok for tok in _normalize_phrase(text).split() if len(tok) > 2 and tok not in stopwords}
+
+
+def _dedup_labels(records) -> List[str]:
+    labels: List[str] = []
+    for rec in records:
+        label = rec.suggested_solution or rec.text.splitlines()[0]
+        if label and label not in labels:
+            labels.append(label)
+    return labels
+
+
+class TroubleshootingReasoner:
+    """Analyzes customer memories and current issue to guide safe next-step selection."""
+
+    def build_plan(
+        self,
+        *,
+        classification: IssueClassification,
+        memory_context: RetrievedMemoryContext,
+        issue_continuity: str = "new_issue",
+        force_reflection: bool = False,
+    ) -> TroubleshootingPlan:
+        blocked = _dedup_labels(memory_context.confirmed_failures)
+        successes = _dedup_labels(memory_context.confirmed_successes)
+        temp_successes = list(successes) if issue_continuity == "relapsed_resolved_issue" else []
+        attempts = _dedup_labels(memory_context.confirmed_attempts)
+        ai_suggestions = _dedup_labels(memory_context.ai_suggestions)
+        unresolved = _dedup_labels(memory_context.unresolved_issues)
+        preferences = _dedup_labels(memory_context.preferences)
+        constraints = _dedup_labels(memory_context.constraints)
+
+        from app.agents.issue_classifier import detect_sentiment_and_frustration
+
+        mem_sentiment, mem_frustration, mem_signals = detect_sentiment_and_frustration(
+            "", prior_failures_count=len(blocked)
+        )
+        level_rank = {"calm": 0, "mild": 1, "frustrated": 2, "critical": 3}
+        frustration_level = (
+            classification.frustration_level
+            if level_rank.get(classification.frustration_level, 0) >= level_rank.get(mem_frustration, 0)
+            else mem_frustration
+        )
+        sentiment = classification.sentiment if classification.sentiment != "neutral" else mem_sentiment
+        if frustration_level == "critical" and sentiment in {"neutral", "frustrated"}:
+            sentiment = "highly_frustrated"
+        combined_signals = list(dict.fromkeys([*classification.frustration_signals, *mem_signals]))
+
+        should_reflect = False
+        reflection_reason = None
+        if force_reflection:
+            should_reflect = True
+            reflection_reason = "explicit_request"
+        elif len(blocked) >= 2:
+            should_reflect = True
+            reflection_reason = "multiple_confirmed_failures"
+        elif (classification.escalation_suggested or frustration_level in {"frustrated", "critical"}) and len(memory_context.items) >= 2:
+            should_reflect = True
+            reflection_reason = "frustration_or_escalation_with_history"
+
+        escalation_recommended = False
+        escalation_reason = None
+        if len(blocked) >= 3:
+            escalation_recommended = True
+            escalation_reason = "Three or more troubleshooting steps have already been confirmed as failed."
+        elif frustration_level == "critical" and len(blocked) >= 1:
+            escalation_recommended = True
+            escalation_reason = "Customer is experiencing critical frustration after a prior failed attempt."
+        elif classification.escalation_suggested and len(blocked) >= 2:
+            escalation_recommended = True
+            escalation_reason = "Customer requested escalation after multiple confirmed failed attempts."
+
+        return TroubleshootingPlan(
+            blocked_failed_solutions=blocked,
+            prior_successful_solutions=successes,
+            temporarily_successful_solutions=temp_successes,
+            pending_attempts=attempts,
+            unconfirmed_ai_suggestions=ai_suggestions,
+            unresolved_issues=unresolved,
+            known_preferences=preferences,
+            known_constraints=constraints,
+            issue_continuity=issue_continuity,
+            sentiment=sentiment,
+            frustration_level=frustration_level,
+            frustration_signals=combined_signals,
+            technical_level=classification.technical_level,
+            detail_preference=classification.detail_preference,
+            should_run_reflection=should_reflect,
+            reflection_reason=reflection_reason,
+            escalation_recommended=escalation_recommended,
+            escalation_reason=escalation_reason,
+        )
+
+    @staticmethod
+    def filter_redundant_diagnostics(
+        missing_diagnostics: List[str],
+        customer_environment: dict[str, str] | None = None,
+        known_constraints: List[str] | None = None,
+    ) -> List[str]:
+        """Smart Clarification Engine: drop questions whose answers already exist in environment or memory."""
+        if not missing_diagnostics:
+            return []
+        env = {k.lower(): str(v).lower() for k, v in (customer_environment or {}).items() if v}
+        constraints_text = " ".join(known_constraints or []).lower()
+        filtered: List[str] = []
+        for item in missing_diagnostics:
+            low = item.lower()
+            if env.get("os") and any(w in low for w in ("operating system", "what os", "which os", "windows", "macos")):
+                continue
+            if env.get("browser") and any(w in low for w in ("which browser", "what browser", "browser version", "browser")):
+                continue
+            if env.get("device") and any(w in low for w in ("which device", "what device", "device")):
+                continue
+            if env.get("channel") and any(w in low for w in ("app or web", "which app", "platform")):
+                continue
+            if constraints_text and any(tok in constraints_text for tok in _significant_tokens(low)):
+                continue
+            filtered.append(item)
+        return filtered[:2]
+
+    def repeats_confirmed_failure(
+        self,
+        *,
+        recommended_action: str,
+        blocked_failed_solutions: List[str],
+    ) -> str | None:
+        """
+        Check whether a generated recommended_action substantially overlaps with a
+        customer-confirmed failed solution. Returns the matched failed solution or None.
+        """
+        rec_tokens = _significant_tokens(recommended_action)
+        if not rec_tokens:
+            return None
+
+        for failed in blocked_failed_solutions:
+            failed_tokens = _significant_tokens(failed)
+            if not failed_tokens:
+                continue
+            overlap = rec_tokens & failed_tokens
+            coverage = len(overlap) / max(1, min(len(rec_tokens), len(failed_tokens)))
+            if len(overlap) >= 2 and coverage >= 0.6:
+                return failed
+        return None

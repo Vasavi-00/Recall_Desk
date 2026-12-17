@@ -1,0 +1,1 @@
+"""RecallDesk backend application package."""

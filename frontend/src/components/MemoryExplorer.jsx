@@ -1,0 +1,519 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { Brain, CheckCircle2, Clock, Database, RefreshCw, Search, ShieldAlert, Sparkles } from "lucide-react";
+import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
+import { useRealtime } from "../context/RealtimeContext";
+import { useToast } from "../context/ToastContext";
+import { EmptyState, LoadingSkeleton, OutcomeBadge } from "./ui/Primitives";
+
+const FILTER_TABS = [
+  { key: "all", label: "All" },
+  { key: "failed", label: "Failed Fixes" },
+  { key: "successful", label: "Worked" },
+  { key: "attempted", label: "Attempted" },
+  { key: "ai_suggested", label: "AI Suggestions" },
+  { key: "issue", label: "Issues" },
+  { key: "preference", label: "Preferences" },
+];
+
+function formatPrefValue(v) {
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    return Object.entries(v)
+      .map(([sk, sv]) => `${sk}: ${sv}`)
+      .join(" • ");
+  }
+  if (Array.isArray(v)) return v.join(", ");
+  return String(v ?? "");
+}
+
+export function MemoryExplorer({ initialCustomerId = null }) {
+  const { user, isAdmin } = useAuth();
+  const { subscribe } = useRealtime();
+  const { addToast } = useToast();
+
+  const [customers, setCustomers] = useState([]);
+  const [selectedCustomerId, setSelectedCustomerId] = useState(initialCustomerId || user?.customer_id || "");
+  const [memoryData, setMemoryData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [reflecting, setReflecting] = useState(false);
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [viewMode, setViewMode] = useState("timeline"); // timeline | categories
+  const [selectedEntry, setSelectedEntry] = useState(null);
+
+  useEffect(() => {
+    if (initialCustomerId) setSelectedCustomerId(initialCustomerId);
+  }, [initialCustomerId]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    api
+      .listCustomers({ status: "all", limit: 50 })
+      .then((res) => {
+        const items = res.items || [];
+        setCustomers(items);
+        if (!selectedCustomerId && items.length > 0) {
+          const sarah = items.find((c) => c.bank_id === "customer-sarah-lee");
+          setSelectedCustomerId((sarah || items[0]).customer_id);
+        }
+      })
+      .catch(() => {});
+  }, [isAdmin, selectedCustomerId]);
+
+  const loadMemory = useCallback(
+    async (withReflect = false) => {
+      if (isAdmin && !selectedCustomerId) return;
+      if (withReflect) setReflecting(true);
+      else setLoading(true);
+      try {
+        const res = isAdmin
+          ? await api.getCustomerMemory(selectedCustomerId, withReflect)
+          : await api.getMyMemory(withReflect);
+        setMemoryData(res);
+        setSelectedEntry(null);
+        if (withReflect) addToast("Hindsight reflection generated", "success");
+      } catch (err) {
+        addToast(err.message || "Failed to load memory explorer", "error");
+      } finally {
+        setLoading(false);
+        setReflecting(false);
+      }
+    },
+    [isAdmin, selectedCustomerId, addToast]
+  );
+
+  useEffect(() => {
+    loadMemory(false);
+  }, [loadMemory]);
+
+  useEffect(() => {
+    return subscribe((ev) => {
+      if (["message.completed", "resolution.updated"].includes(ev.type)) {
+        loadMemory(false);
+      }
+    });
+  }, [subscribe, loadMemory]);
+
+  const q = search.trim().toLowerCase();
+  const buildUnifiedItems = () => {
+    if (!memoryData) return [];
+    const items = [];
+    for (const f of memoryData.confirmed_failures || []) {
+      items.push({
+        id: `fail_${f.solution}`,
+        categoryKey: "failed",
+        categoryLabel: "Failed Solution",
+        content: f.solution,
+        detail: f.customer_statement,
+        timestamp: f.verified_at,
+        evidenceSource: f.source || "customer_feedback",
+        confirmed: true,
+        status: "failed",
+      });
+    }
+    for (const s of memoryData.confirmed_successes || []) {
+      items.push({
+        id: `succ_${s.solution}`,
+        categoryKey: "successful",
+        categoryLabel: "Successful Solution",
+        content: s.solution,
+        detail: s.customer_statement,
+        timestamp: s.verified_at,
+        evidenceSource: s.source || "customer_feedback",
+        confirmed: true,
+        status: "successful",
+      });
+    }
+    for (const a of memoryData.confirmed_attempts || []) {
+      items.push({
+        id: `att_${a.solution}`,
+        categoryKey: "attempted",
+        categoryLabel: "Attempted Solution",
+        content: a.solution,
+        detail: a.customer_statement,
+        timestamp: a.verified_at,
+        evidenceSource: a.source || "customer_feedback",
+        confirmed: true,
+        status: "attempted",
+      });
+    }
+    for (const u of memoryData.unconfirmed_ai_suggestions || []) {
+      items.push({
+        id: `ai_${u.id}`,
+        categoryKey: "ai_suggested",
+        categoryLabel: "AI Suggestion",
+        content: u.solution,
+        detail: "Generated by RecallDesk AI. Not yet confirmed as attempted or resolved by the customer.",
+        timestamp: u.created_at,
+        evidenceSource: "ai_agent",
+        confirmed: false,
+        status: "ai_suggested",
+      });
+    }
+    for (const iss of memoryData.previous_issues || []) {
+      items.push({
+        id: `iss_${iss.id}`,
+        categoryKey: "issue",
+        categoryLabel: iss.status === "resolved" ? "Previous Issue (Resolved)" : "Unresolved Issue",
+        content: iss.title,
+        detail: `Category: ${iss.category} • Status: ${iss.status}`,
+        timestamp: iss.updated_at,
+        evidenceSource: "customer_statement",
+        confirmed: true,
+        status: iss.status === "resolved" ? "resolved" : "unresolved",
+      });
+    }
+    for (const [k, v] of Object.entries(memoryData.preferences || {})) {
+      items.push({
+        id: `pref_${k}`,
+        categoryKey: "preference",
+        categoryLabel: "Customer Preference",
+        content: `${k.replace(/_/g, " ")}: ${formatPrefValue(v)}`,
+        detail: "Stored customer preference",
+        timestamp: null,
+        evidenceSource: "customer_profile",
+        confirmed: true,
+        status: "successful",
+      });
+    }
+    for (const c of memoryData.constraints || []) {
+      items.push({
+        id: `con_${c}`,
+        categoryKey: "preference",
+        categoryLabel: "Customer Constraint",
+        content: c,
+        detail: "Verified operational constraint",
+        timestamp: null,
+        evidenceSource: "customer_statement",
+        confirmed: true,
+        status: "unresolved",
+      });
+    }
+    for (const sum of memoryData.interaction_summaries || []) {
+      items.push({
+        id: `sum_${items.length}`,
+        categoryKey: "summary",
+        categoryLabel: "Interaction Summary",
+        content: sum.text,
+        detail: `Source: ${sum.evidence_source}`,
+        timestamp: sum.timestamp,
+        evidenceSource: sum.evidence_source,
+        confirmed: Boolean(sum.confirmed),
+        status: sum.outcome_status || "ai_suggested",
+      });
+    }
+    return items.filter((item) => {
+      if (categoryFilter !== "all" && item.categoryKey !== categoryFilter) return false;
+      if (q && !item.content.toLowerCase().includes(q) && !String(item.detail || "").toLowerCase().includes(q)) return false;
+      return true;
+    });
+  };
+
+  const allItems = buildUnifiedItems();
+  const filteredItems = allItems;
+  const filteredTimeline = (memoryData?.timeline || []).filter((entry) => {
+    if (q && !entry.title.toLowerCase().includes(q) && !String(entry.detail || "").toLowerCase().includes(q)) return false;
+    if (categoryFilter === "failed") return entry.outcome_status === "failed";
+    if (categoryFilter === "successful") return entry.outcome_status === "successful";
+    if (categoryFilter === "attempted") return entry.outcome_status === "attempted";
+    if (categoryFilter === "ai_suggested") return entry.outcome_status === "ai_suggested";
+    if (categoryFilter === "issue") return entry.category === "customer_issue";
+    if (categoryFilter === "preference") return entry.category === "preference" || entry.category === "constraint";
+    return true;
+  });
+
+  const activeList =
+    viewMode === "timeline"
+      ? filteredTimeline.map((ev) => ({
+          id: ev.id,
+          categoryLabel: ev.category.replace(/_/g, " "),
+          content: ev.title,
+          detail: ev.detail,
+          timestamp: ev.timestamp,
+          evidenceSource: ev.evidence_source,
+          confirmed: ev.confirmed,
+          status: ev.outcome_status,
+        }))
+      : filteredItems;
+
+  const activeSelected =
+    selectedEntry && activeList.some((x) => x.id === selectedEntry.id)
+      ? selectedEntry
+      : activeList[0] || null;
+
+  const tabCounts = {
+    all: viewMode === "timeline" ? (memoryData?.timeline || []).length : null,
+    failed: memoryData?.confirmed_failures?.length || 0,
+    successful: memoryData?.confirmed_successes?.length || 0,
+    attempted: memoryData?.confirmed_attempts?.length || 0,
+    ai_suggested: memoryData?.unconfirmed_ai_suggestions?.length || 0,
+    issue: memoryData?.previous_issues?.length || 0,
+    preference: Object.keys(memoryData?.preferences || {}).length + (memoryData?.constraints?.length || 0),
+  };
+
+  return (
+    <div style={{ maxWidth: 1280, width: "100%", margin: "0 auto", display: "flex", flexDirection: "column", gap: 14 }}>
+      {/* Sleek Single Control Bar */}
+      <div className="card memory-control-bar">
+        <div className="memory-bar-left">
+          {isAdmin ? (
+            <select
+              className="select memory-control"
+              style={{ minWidth: 210, maxWidth: 240 }}
+              value={selectedCustomerId}
+              onChange={(e) => setSelectedCustomerId(e.target.value)}
+            >
+              {customers.map((c) => (
+                <option key={c.customer_id} value={c.customer_id}>
+                  {c.full_name} ({c.bank_id})
+                </option>
+              ))}
+            </select>
+          ) : (
+            memoryData && (
+              <div className="memory-identity-pill">
+                <Database size={13} color="var(--accent)" />
+                <span>{memoryData.customer_name}</span>
+                <code>{memoryData.bank_id}</code>
+                <span className={`live-dot ${memoryData.memory_available ? "" : "offline"}`} title={memoryData.memory_available ? "Hindsight Active" : "Fallback Mode"} />
+              </div>
+            )
+          )}
+
+          <div className="search-input-wrap" style={{ minWidth: 200, flex: "1 1 240px", maxWidth: 320 }}>
+            <Search size={14} className="search-input-icon" />
+            <input
+              className="input search-input-field memory-control"
+              placeholder="Search memories, fixes, or issues..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="memory-bar-right">
+          <div className="segmented-tabs">
+            <button
+              type="button"
+              className={`segmented-tab ${viewMode === "timeline" ? "active" : ""}`}
+              onClick={() => setViewMode("timeline")}
+            >
+              <Clock size={13} /> Timeline
+            </button>
+            <button
+              type="button"
+              className={`segmented-tab ${viewMode === "categories" ? "active" : ""}`}
+              onClick={() => setViewMode("categories")}
+            >
+              <Brain size={13} /> Categories
+            </button>
+          </div>
+          <button type="button" className="btn btn-primary btn-sm" style={{ height: 36 }} disabled={reflecting} onClick={() => loadMemory(true)}>
+            <RefreshCw size={13} className={reflecting ? "spin" : ""} /> {reflecting ? "Reflecting..." : "Run Reflection"}
+          </button>
+        </div>
+      </div>
+
+      {/* Minimal Filter Tabs Strip */}
+      {!loading && memoryData && (
+        <div className="memory-filter-strip">
+          {FILTER_TABS.map((t) => {
+            const count = tabCounts[t.key];
+            return (
+              <button
+                key={t.key}
+                type="button"
+                className={`memory-filter-pill ${categoryFilter === t.key ? "active" : ""}`}
+                onClick={() => setCategoryFilter(t.key)}
+              >
+                <span>{t.label}</span>
+                {typeof count === "number" && <span className="memory-pill-count tabular">{count}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {loading ? (
+        <LoadingSkeleton rows={4} height={80} />
+      ) : !memoryData ? (
+        <EmptyState icon={Brain} title="No customer selected" description="Select a customer to explore their persistent memory bank." />
+      ) : (
+        <>
+          {!memoryData.memory_available && (
+            <div className="card" style={{ padding: "11px 14px", background: "var(--warning-light)", borderColor: "var(--warning-border)", fontSize: "0.84rem" }}>
+              <strong>Hindsight temporarily unavailable:</strong> {memoryData.error_message} Showing relational verified outcomes only.
+            </div>
+          )}
+
+          {memoryData.reflection && (
+            <div className="card animate-in" style={{ padding: "14px 18px", background: "#FAF9FF", borderColor: "var(--accent-border)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 700, fontSize: "0.88rem", color: "var(--accent)" }}>
+                  <Sparkles size={15} /> Hindsight Reflection Summary
+                </div>
+                <span className="badge badge-accent tabular">{memoryData.reflection.evidence_count || 0} evidence units</span>
+              </div>
+              <p style={{ fontSize: "0.88rem", lineHeight: 1.55, color: "var(--text)" }}>{memoryData.reflection.summary_text}</p>
+            </div>
+          )}
+
+          {/* Unified Clean Split-Pane Frame (Zero Nested Boxes) */}
+          <div className="memory-split-frame">
+            {/* Left Pane: Records List */}
+            <div className="memory-pane-left">
+              <div className="memory-pane-header">
+                <span style={{ fontWeight: 700, fontSize: "0.9rem", color: "var(--text)" }}>
+                  {viewMode === "timeline" ? "Chronological Memory Stream" : "Categorized Memory Records"}
+                </span>
+                <span className="tabular" style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-secondary)" }}>
+                  {activeList.length} record{activeList.length === 1 ? "" : "s"}
+                </span>
+              </div>
+
+              {activeList.length === 0 ? (
+                <div style={{ padding: "36px 20px" }}>
+                  <EmptyState
+                    icon={viewMode === "timeline" ? Clock : Brain}
+                    title="No matching memories"
+                    description="Try clearing the search query or switching category tabs."
+                  />
+                </div>
+              ) : (
+                <div className="memory-rows-list">
+                  {activeList.map((entry, idx) => {
+                    const isSelected = activeSelected?.id === entry.id;
+                    const dotColor =
+                      entry.status === "failed"
+                        ? "var(--error)"
+                        : entry.status === "successful" || entry.status === "resolved"
+                        ? "var(--success)"
+                        : entry.confirmed
+                        ? "var(--accent)"
+                        : "var(--text-muted)";
+
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        className={`memory-row ${isSelected ? "selected" : ""}`}
+                        onClick={() => setSelectedEntry(entry)}
+                      >
+                        <div className="memory-row-rail">
+                          <span className="memory-row-dot" style={{ background: dotColor }} />
+                          {viewMode === "timeline" && idx < activeList.length - 1 && <span className="memory-row-line" />}
+                        </div>
+
+                        <div className="memory-row-body">
+                          <div className="memory-row-top">
+                            <span className="tabular" style={{ fontSize: "0.74rem", color: "var(--text-secondary)", fontWeight: 500 }}>
+                              {viewMode === "timeline"
+                                ? entry.timestamp
+                                  ? new Date(entry.timestamp).toLocaleString()
+                                  : "Timestamp unavailable"
+                                : entry.categoryLabel}
+                            </span>
+
+                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 4,
+                                  fontSize: "0.72rem",
+                                  fontWeight: 600,
+                                  color: entry.confirmed ? "var(--success)" : "var(--text-muted)",
+                                }}
+                              >
+                                {entry.confirmed && <CheckCircle2 size={12} />}
+                                {entry.confirmed ? "Verified" : "Unverified AI"}
+                              </span>
+                              <OutcomeBadge status={entry.status} />
+                            </div>
+                          </div>
+
+                          <div className="memory-row-title">{entry.content}</div>
+                          {entry.detail && <div className="memory-row-detail">{entry.detail}</div>}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Right Pane: Sticky Inspector */}
+            <aside className="memory-pane-right">
+              <div className="memory-pane-header">
+                <span style={{ fontWeight: 700, fontSize: "0.9rem", color: "var(--text)" }}>Record Inspector</span>
+                {activeSelected && (
+                  <span style={{ fontSize: "0.74rem", fontWeight: 600, color: activeSelected.confirmed ? "var(--success)" : "var(--text-muted)" }}>
+                    {activeSelected.confirmed ? "Customer Confirmed" : "AI Suggestion"}
+                  </span>
+                )}
+              </div>
+
+              <div className="memory-inspector-body">
+                {!activeSelected ? (
+                  <EmptyState
+                    icon={ShieldAlert}
+                    title="No record selected"
+                    description="Click any memory record on the left to inspect its evidence and provenance."
+                  />
+                ) : (
+                  <div style={{ display: "grid", gap: 16 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <OutcomeBadge status={activeSelected.status} />
+                      <span className={`badge ${activeSelected.confirmed ? "badge-success" : "badge-neutral"}`}>
+                        {activeSelected.confirmed ? "Verified Fact" : "Unconfirmed Suggestion"}
+                      </span>
+                    </div>
+
+                    <div>
+                      <div className="memory-meta-label">Memory Content</div>
+                      <div style={{ fontWeight: 600, fontSize: "0.93rem", marginTop: 5, lineHeight: 1.5, color: "var(--text)" }}>
+                        {activeSelected.content}
+                      </div>
+                    </div>
+
+                    {activeSelected.detail && (
+                      <div>
+                        <div className="memory-meta-label">Context &amp; Statement</div>
+                        <div style={{ marginTop: 5, fontSize: "0.84rem", color: "var(--text-secondary)", lineHeight: 1.55 }}>
+                          {activeSelected.detail}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="memory-meta-grid">
+                      <div>
+                        <span className="memory-meta-label">Customer</span>
+                        <span className="memory-meta-val">{memoryData.customer_name}</span>
+                      </div>
+                      <div>
+                        <span className="memory-meta-label">Category</span>
+                        <span className="memory-meta-val" style={{ textTransform: "capitalize" }}>
+                          {activeSelected.categoryLabel}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="memory-meta-label">Evidence Source</span>
+                        <span className="memory-meta-val">{activeSelected.evidenceSource}</span>
+                      </div>
+                      <div>
+                        <span className="memory-meta-label">Timestamp</span>
+                        <span className="memory-meta-val tabular">
+                          {activeSelected.timestamp ? new Date(activeSelected.timestamp).toLocaleString() : "Not recorded"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </aside>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

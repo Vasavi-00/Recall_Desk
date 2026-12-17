@@ -1,0 +1,235 @@
+"""Resolution Knowledge Engine providing safe, domain-grounded troubleshooting actions."""
+
+from __future__ import annotations
+
+from typing import List
+
+from app.resolution_dna.models import ResolutionKnowledgeAction
+
+_KNOWLEDGE_CATALOG: dict[str, List[ResolutionKnowledgeAction]] = {
+    "application_crash": [
+        ResolutionKnowledgeAction(
+            action_id="crash_collect_logs",
+            action="Collect application crash logs and Event Viewer fault signature",
+            category="application_crash",
+            target_symptoms=["unexpected_application_termination", "blank_screen_or_freeze"],
+            action_type="diagnostic",
+            diagnostic_value=0.95,
+            risk_level="low",
+            reversibility="reversible",
+            customer_effort="low",
+            expected_information="Identify the underlying crash exception code, faulting module, or stack trace",
+            requires_confirmation=False,
+            default_reason="Safe diagnostic step to pinpoint why the application terminates on launch.",
+        ),
+        ResolutionKnowledgeAction(
+            action_id="crash_safe_mode",
+            action="Launch the application in Safe Mode with third-party plugins disabled",
+            category="application_crash",
+            target_symptoms=["unexpected_application_termination"],
+            action_type="diagnostic",
+            diagnostic_value=0.84,
+            risk_level="low",
+            reversibility="reversible",
+            customer_effort="low",
+            expected_information="Confirm whether an extension, plugin, or startup hook triggers the crash",
+            requires_confirmation=False,
+            default_reason="Non-destructive isolation check when standard restarts fail.",
+        ),
+        ResolutionKnowledgeAction(
+            action_id="crash_clear_cache",
+            action="Clear local application cache and temporary runtime files",
+            category="application_crash",
+            target_symptoms=["unexpected_application_termination", "blank_screen_or_freeze"],
+            action_type="remediation",
+            diagnostic_value=0.55,
+            risk_level="low",
+            reversibility="reversible",
+            customer_effort="low",
+            expected_information="Check whether corrupted temporary cache caused startup failure",
+            requires_confirmation=False,
+            default_reason="Reversible first-line remediation for corrupted local state.",
+        ),
+        ResolutionKnowledgeAction(
+            action_id="crash_purge_profile",
+            action="Purge local app database and reset user configuration directory",
+            category="application_crash",
+            target_symptoms=["unexpected_application_termination"],
+            action_type="remediation",
+            diagnostic_value=0.72,
+            risk_level="high",
+            reversibility="irreversible",
+            customer_effort="medium",
+            expected_information="Verify whether corrupted local user database causes recurring crash",
+            requires_confirmation=True,
+            risk_warning="Destructive action: removes unsynced local settings and cached profile files. Requires explicit customer confirmation and backup first.",
+            default_reason="Last-resort local state reset after diagnostics and safe steps fail.",
+        ),
+    ],
+    "authentication": [
+        ResolutionKnowledgeAction(
+            action_id="auth_capture_error",
+            action="Capture the exact login error message and HTTP status code from the sign-in page",
+            category="authentication",
+            target_symptoms=["login_credentials_rejected", "oauth_grant_error", "blank_screen_or_freeze"],
+            action_type="diagnostic",
+            diagnostic_value=0.92,
+            risk_level="low",
+            reversibility="reversible",
+            customer_effort="low",
+            expected_information="Identify exact auth rejection code (invalid_grant, lock, SSO mismatch, or session cookie block)",
+            requires_confirmation=False,
+            default_reason="Fastest diagnostic check to avoid guessing blind password resets.",
+        ),
+        ResolutionKnowledgeAction(
+            action_id="auth_incognito_cookies",
+            action="Sign in using a fresh incognito/private window with third-party cookies allowed",
+            category="authentication",
+            target_symptoms=["login_credentials_rejected", "blank_screen_or_freeze", "oauth_grant_error"],
+            action_type="remediation",
+            diagnostic_value=0.80,
+            risk_level="low",
+            reversibility="reversible",
+            customer_effort="low",
+            expected_information="Rule out stale browser cookies, cached redirects, or interfering extensions",
+            requires_confirmation=False,
+            default_reason="Safely isolates browser session and extension interference.",
+        ),
+        ResolutionKnowledgeAction(
+            action_id="auth_switch_network",
+            action="Test login on a different network without VPN or corporate proxy",
+            category="authentication",
+            target_symptoms=["login_credentials_rejected", "network_timeout_or_connection"],
+            action_type="diagnostic",
+            diagnostic_value=0.78,
+            risk_level="low",
+            reversibility="reversible",
+            customer_effort="low",
+            expected_information="Determine whether VPN/firewall rules block OAuth callbacks or MFA tokens",
+            requires_confirmation=False,
+            default_reason="Rules out network-level authentication blocks cleanly.",
+        ),
+        ResolutionKnowledgeAction(
+            action_id="auth_revoke_all_tokens",
+            action="Revoke all active OAuth sessions, API keys, and reset MFA bindings",
+            category="authentication",
+            target_symptoms=["oauth_grant_error", "login_credentials_rejected"],
+            action_type="remediation",
+            diagnostic_value=0.75,
+            risk_level="high",
+            reversibility="irreversible",
+            customer_effort="medium",
+            expected_information="Clear corrupted identity/token bindings across all devices",
+            requires_confirmation=True,
+            risk_warning="High-risk security action: immediately logs out all active devices and invalidates existing API integrations. Requires explicit customer confirmation.",
+            default_reason="Deep identity reset only when non-destructive checks fail.",
+        ),
+    ],
+    "payment": [
+        ResolutionKnowledgeAction(
+            action_id="pay_check_decline_reason",
+            action="Inspect the exact checkout error code and verify billing ZIP/CVV with 3D Secure prompt",
+            category="payment",
+            target_symptoms=["payment_declined"],
+            action_type="diagnostic",
+            diagnostic_value=0.92,
+            risk_level="low",
+            reversibility="reversible",
+            customer_effort="low",
+            expected_information="Distinguish bank 3DS rejection from AVS mismatch or temporary processor decline",
+            requires_confirmation=False,
+            default_reason="Avoids triggering duplicate charges before identifying the exact decline code.",
+        ),
+        ResolutionKnowledgeAction(
+            action_id="pay_invoice_audit",
+            action="Verify pending authorization holds vs settled charges on the billing statement",
+            category="payment",
+            target_symptoms=["duplicate_charge", "payment_declined"],
+            action_type="diagnostic",
+            diagnostic_value=0.90,
+            risk_level="low",
+            reversibility="reversible",
+            customer_effort="low",
+            expected_information="Confirm whether charges are duplicate settlements or temporary pre-authorizations",
+            requires_confirmation=False,
+            default_reason="Essential verification before any billing adjustment.",
+        ),
+        ResolutionKnowledgeAction(
+            action_id="pay_refund_cancel",
+            action="Cancel active subscription and issue immediate full payment reversal",
+            category="payment",
+            target_symptoms=["duplicate_charge", "payment_declined"],
+            action_type="remediation",
+            diagnostic_value=0.65,
+            risk_level="high",
+            reversibility="irreversible",
+            customer_effort="low",
+            expected_information="Confirm refund execution and subscription termination",
+            requires_confirmation=True,
+            risk_warning="Irreversible financial/account change: terminates active service access and initiates refund. Requires explicit approval.",
+            default_reason="Financial reversal requiring explicit customer approval.",
+        ),
+    ],
+    "technical_error": [
+        ResolutionKnowledgeAction(
+            action_id="tech_collect_console_logs",
+            action="Collect browser DevTools console/network logs or application error trace",
+            category="technical_error",
+            target_symptoms=["file_upload_failure", "blank_screen_or_freeze", "sync_failure", "file_export_or_format_error"],
+            action_type="diagnostic",
+            diagnostic_value=0.93,
+            risk_level="low",
+            reversibility="reversible",
+            customer_effort="low",
+            expected_information="Capture failing HTTP endpoint, payload error, or client exception",
+            requires_confirmation=False,
+            default_reason="Provides concrete technical evidence rather than blind retries.",
+        ),
+        ResolutionKnowledgeAction(
+            action_id="tech_verify_file_format",
+            action="Verify file encoding, size limit, and schema before retrying upload/export",
+            category="technical_error",
+            target_symptoms=["file_upload_failure", "file_export_or_format_error"],
+            action_type="diagnostic",
+            diagnostic_value=0.85,
+            risk_level="low",
+            reversibility="reversible",
+            customer_effort="low",
+            expected_information="Rule out malformed input file, BOM/delimiter issue, or oversize payload",
+            requires_confirmation=False,
+            default_reason="Targets file-specific errors safely without altering account data.",
+        ),
+    ],
+}
+
+_DEFAULT_ACTIONS: List[ResolutionKnowledgeAction] = [
+    ResolutionKnowledgeAction(
+        action_id="gen_gather_details",
+        action="Collect exact error message, affected feature, and recent changes before the issue started",
+        category="general_inquiry",
+        target_symptoms=[],
+        action_type="diagnostic",
+        diagnostic_value=0.85,
+        risk_level="low",
+        reversibility="reversible",
+        customer_effort="low",
+        expected_information="Establish concrete reproduction context and missing diagnostics",
+        requires_confirmation=False,
+        default_reason="Safe diagnostic step to narrow down the root cause accurately.",
+    ),
+]
+
+
+class ResolutionKnowledgeEngine:
+    """Provides candidate diagnostic and remediation actions filtered by category & risk."""
+
+    def get_candidates(self, issue_category: str) -> List[ResolutionKnowledgeAction]:
+        primary = list(_KNOWLEDGE_CATALOG.get(issue_category, []))
+        if issue_category == "application_crash":
+            # Include relevant technical diagnostics as fallback
+            primary.extend(_KNOWLEDGE_CATALOG.get("technical_error", []))
+        if not primary:
+            primary = list(_DEFAULT_ACTIONS)
+        else:
+            primary.extend(_DEFAULT_ACTIONS)
+        return primary

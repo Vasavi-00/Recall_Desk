@@ -1,0 +1,462 @@
+"""Extensible issue classification, environment extraction, and frustration detection."""
+
+from __future__ import annotations
+
+import re
+from enum import Enum
+from typing import Dict, List
+
+from pydantic import BaseModel, Field
+
+
+class IssueCategory(str, Enum):
+    AUTHENTICATION = "authentication"
+    PAYMENT = "payment"
+    ORDER = "order"
+    DELIVERY = "delivery"
+    ACCOUNT = "account"
+    TECHNICAL_ERROR = "technical_error"
+    PRODUCT = "product"
+    GENERAL_INQUIRY = "general_inquiry"
+
+
+_CATEGORY_KEYWORDS: Dict[IssueCategory, List[str]] = {
+    IssueCategory.AUTHENTICATION: [
+        "login", "log in", "sign in", "signin", "password", "2fa", "mfa", "otp",
+        "locked out", "authentication", "verification code", "sso", "session expired",
+        "cannot access my account", "can't access my account",
+    ],
+    IssueCategory.PAYMENT: [
+        "payment", "card", "credit card", "debit", "billing", "invoice", "charge",
+        "charged", "refund", "declined", "transaction", "checkout", "paypal", "stripe",
+        "subscription fee", "double charge",
+    ],
+    IssueCategory.ORDER: [
+        "order", "purchase", "cancel order", "order number", "receipt", "confirmation",
+        "item missing", "wrong item", "exchange", "return",
+    ],
+    IssueCategory.DELIVERY: [
+        "delivery", "shipping", "shipped", "tracking", "package", "courier", "delayed",
+        "arrived", "transit", "lost package", "address",
+    ],
+    IssueCategory.ACCOUNT: [
+        "account", "profile", "email address", "username", "plan", "subscription",
+        "tier", "upgrade", "downgrade", "delete account", "settings", "permissions",
+    ],
+    IssueCategory.TECHNICAL_ERROR: [
+        "error", "bug", "crash", "500", "404", "403", "timeout", "upload", "pdf",
+        "loading", "freeze", "blank screen", "api", "sync", "broken", "failed to load",
+        "not working", "exception",
+    ],
+    IssueCategory.PRODUCT: [
+        "feature", "how to use", "compatibility", "warranty", "specification",
+        "defect", "damaged", "quality", "manual", "setup",
+    ],
+}
+
+_ESCALATION_SIGNALS = (
+    "still not working",
+    "tried everything",
+    "multiple times",
+    "again",
+    "escalate",
+    "supervisor",
+    "urgent",
+    "nothing works",
+    "already tried",
+    "repeatedly",
+)
+
+_HIGH_FRUSTRATION_SIGNALS = (
+    "ridiculous",
+    "unacceptable",
+    "useless",
+    "fed up",
+    "sick of",
+    "waste of time",
+    "cancel my account",
+    "worst support",
+    "terrible",
+    "furious",
+    "angry",
+    "how many times",
+    "repeating myself",
+    "stop asking me",
+    "already told you",
+)
+
+_MODERATE_FRUSTRATION_SIGNALS = (
+    "same problem",
+    "same issue",
+    "broken again",
+    "happening again",
+    "came back",
+    "still broken",
+    "still failing",
+    "still not working",
+    "not fixed",
+    "days ago",
+    "last week",
+    "frustrating",
+    "annoying",
+    "tired of",
+    "urgent",
+    "asap",
+)
+
+_ENV_PATTERNS: Dict[str, List[tuple[str, str]]] = {
+    "os": [
+        (r"\bwindows\s*11\b", "Windows 11"),
+        (r"\bwindows\s*10\b", "Windows 10"),
+        (r"\bwindows\b", "Windows"),
+        (r"\bmacos\b|\bmac\s*os\b|\bmacbook\b|\bimac\b", "macOS"),
+        (r"\bubuntu\b", "Ubuntu Linux"),
+        (r"\blinux\b", "Linux"),
+        (r"\bios\b|\biphone\b|\bipad\b", "iOS"),
+        (r"\bandroid\b", "Android"),
+    ],
+    "browser": [
+        (r"\bgoogle\s+chrome\b|\bchrome\b", "Chrome"),
+        (r"\bsafari\b", "Safari"),
+        (r"\bfirefox\b", "Firefox"),
+        (r"\bmicrosoft\s+edge\b|\bedge\b", "Edge"),
+        (r"\bbrave\b", "Brave"),
+    ],
+    "device": [
+        (r"\biphone\b", "iPhone"),
+        (r"\bipad\b", "iPad"),
+        (r"\bmacbook\b", "MacBook"),
+        (r"\blaptop\b", "Laptop"),
+        (r"\bdesktop\b", "Desktop"),
+        (r"\bmobile\b|\bphone\b|\bsmartphone\b", "Mobile"),
+        (r"\btablet\b", "Tablet"),
+    ],
+    "channel": [
+        (r"\bmobile\s+app\b|\bios\s+app\b|\bandroid\s+app\b", "Mobile App"),
+        (r"\bweb\s+app\b|\bbrowser\b|\bwebsite\b", "Web Browser"),
+        (r"\bdesktop\s+app\b", "Desktop App"),
+        (r"\bapi\b|\bsdk\b|\bcli\b", "API / Developer CLI"),
+    ],
+}
+
+
+def extract_environment(message: str) -> Dict[str, str]:
+    """Extract normalized customer environment attributes (OS, browser, device, channel) from text."""
+    text = (message or "").lower()
+    detected: Dict[str, str] = {}
+    for field, patterns in _ENV_PATTERNS.items():
+        for pattern, label in patterns:
+            if re.search(pattern, text):
+                detected[field] = label
+                break
+    return detected
+
+
+_HAPPY_SIGNALS = (
+    "thank you so much",
+    "thanks a lot",
+    "worked perfectly",
+    "fixed it",
+    "problem solved",
+    "you saved me",
+    "awesome",
+    "great job",
+    "happy",
+)
+
+_CONFUSED_SIGNALS = (
+    "confused",
+    "don't understand",
+    "do not understand",
+    "not sure what",
+    "what does that mean",
+    "i'm lost",
+    "im lost",
+    "explain simply",
+    "new to this",
+)
+
+_DISAPPOINTED_SIGNALS = (
+    "disappointed",
+    "expected better",
+    "unfortunately",
+    "still happening",
+    "not resolved",
+    "let down",
+    "thought it was fixed",
+)
+
+_TECH_VOCAB = {
+    "api", "oauth", "oauth2", "pkce", "jwt", "token", "401", "403", "404", "500",
+    "502", "503", "http", "https", "tls", "ssl", "cors", "dns", "stack trace",
+    "console", "network tab", "webhook", "hmac", "sdk", "cli", "regex", "sql",
+}
+
+
+def detect_sentiment_and_frustration(
+    message: str,
+    *,
+    prior_failures_count: int = 0,
+) -> tuple[str, str, List[str]]:
+    """Classify fine-grained customer sentiment, frustration tier, and evidence signals."""
+    raw = message or ""
+    low = raw.lower()
+    score = 0
+    signals: List[str] = []
+
+    high_hits = [s for s in _HIGH_FRUSTRATION_SIGNALS if s in low]
+    if high_hits:
+        score += 3
+        signals.append(f"strong frustration phrasing ({high_hits[0]})")
+
+    mod_hits = [s for s in _MODERATE_FRUSTRATION_SIGNALS if s in low]
+    if mod_hits:
+        score += 2
+        signals.append(f"recurring/persistent issue ({mod_hits[0]})")
+
+    if "!!" in raw or "??" in raw:
+        score += 1
+        signals.append("urgent punctuation")
+
+    caps_words = [w for w in re.findall(r"\b[A-Z]{4,}\b", raw) if w not in {"HTTP", "OAUTH", "PKCE", "ASAP", "JSON", "HMAC"}]
+    if len(caps_words) >= 2:
+        score += 1
+        signals.append("emphatic capitalization")
+
+    if prior_failures_count >= 3:
+        score += 2
+        signals.append(f"{prior_failures_count} previous failed attempts")
+    elif prior_failures_count >= 1 and mod_hits:
+        score += 1
+        signals.append(f"{prior_failures_count} prior failed attempt")
+
+    # Fine-grained 7-class sentiment
+    if score >= 5:
+        sentiment = "highly_frustrated"
+    elif high_hits and score >= 3:
+        sentiment = "angry"
+    elif score >= 2:
+        sentiment = "frustrated"
+    elif any(s in low for s in _DISAPPOINTED_SIGNALS):
+        sentiment = "disappointed"
+        signals.append("disappointment expressed")
+        score = max(score, 1)
+    elif any(s in low for s in _CONFUSED_SIGNALS):
+        sentiment = "confused"
+        signals.append("customer asked for clearer guidance")
+    elif any(s in low for s in _HAPPY_SIGNALS):
+        sentiment = "happy"
+    else:
+        sentiment = "neutral"
+
+    if score >= 4:
+        frustration_level = "critical"
+    elif score >= 2:
+        frustration_level = "frustrated"
+    elif score == 1:
+        frustration_level = "mild"
+    else:
+        frustration_level = "calm"
+
+    return sentiment, frustration_level, signals
+
+
+def detect_frustration(message: str, *, prior_failures_count: int = 0) -> tuple[str, List[str]]:
+    """Estimate customer frustration level ('calm', 'mild', 'frustrated', 'critical') and evidence signals."""
+    _, frustration_level, signals = detect_sentiment_and_frustration(
+        message, prior_failures_count=prior_failures_count
+    )
+    return frustration_level, signals
+
+
+def detect_communication_style(message: str, *, sentiment: str = "neutral") -> tuple[str, str]:
+    """Infer evidence-based (technical_level, detail_preference) from the current message."""
+    low = (message or "").lower()
+    tech_hits = sum(1 for term in _TECH_VOCAB if term in low)
+    if any(s in low for s in _CONFUSED_SIGNALS):
+        tech_level = "beginner"
+    elif tech_hits >= 2:
+        tech_level = "technical"
+    else:
+        tech_level = "balanced"
+
+    if any(p in low for p in ("keep it short", "brief", "short answer", "tl;dr", "quick fix")):
+        detail_pref = "concise"
+    elif sentiment in {"frustrated", "angry", "highly_frustrated"}:
+        detail_pref = "concise"
+    elif any(p in low for p in ("step by step", "in detail", "detailed", "explain")):
+        detail_pref = "detailed"
+    else:
+        detail_pref = "balanced"
+    return tech_level, detail_pref
+
+
+_BRAND_PREFERENCES = (
+    ("apple", "Apple"),
+    ("iphone", "Apple"),
+    ("macbook", "Apple"),
+    ("ipad", "Apple"),
+    ("samsung", "Samsung"),
+    ("galaxy", "Samsung"),
+    ("google pixel", "Google"),
+    ("pixel", "Google"),
+    ("oneplus", "OnePlus"),
+    ("xiaomi", "Xiaomi"),
+    ("sony", "Sony"),
+    ("dell", "Dell"),
+    ("lenovo", "Lenovo"),
+    ("hp ", "HP"),
+)
+
+_BUDGET_RE = re.compile(
+    r"(?:budget(?:\s+(?:is|of|around|has\s+increased\s+to|increased\s+to|updated\s+to|changed\s+to|now))?|spend(?:\s+up\s+to)?|under|within|up\s*to)\s*"
+    r"(?:is\s+|of\s+|around\s+|about\s+|to\s+)?"
+    r"((?:₹|rs\.?|inr|\$|usd)\s*[\d,]+(?:\s*(?:k|thousand|lakh|lac))?|[\d,]+\s*(?:k|inr|rupees|dollars))",
+    re.IGNORECASE,
+)
+
+
+def extract_customer_facts(message: str) -> Dict[str, str]:
+    """Deterministically extract explicitly stated customer budget and brand preferences (never guessing)."""
+    raw = (message or "").strip()
+    if not raw:
+        return {}
+    facts: Dict[str, str] = {}
+
+    # Capture latest explicit budget mention if multiple appear in the same message
+    budget_matches = list(_BUDGET_RE.finditer(raw))
+    if budget_matches:
+        amt = " ".join(budget_matches[-1].group(1).split())
+        amt = re.sub(r"^rs\.?\s*", "₹", amt, flags=re.IGNORECASE)
+        amt = re.sub(r"^inr\s*", "₹", amt, flags=re.IGNORECASE)
+        facts["budget"] = amt
+
+    low = raw.lower()
+    if any(cue in low for cue in ("prefer", "preference", "like ", "fan of", "only use", "stick with", "want a", "looking for")):
+        for token, brand in _BRAND_PREFERENCES:
+            if token in low:
+                facts["brand_preference"] = brand
+                break
+    return facts
+
+
+def detect_intent_and_diagram(message: str) -> tuple[str, bool]:
+    """Identify customer conversational intent and whether a diagram was explicitly requested."""
+    low = (message or "").strip().lower()
+    wants_diagram = any(
+        kw in low for kw in ("flowchart", "diagram", "mermaid", "draw a flow", "visual flow", "architecture diagram")
+    )
+    if re.match(
+        r"^(?:hi+|he+y+|he+l+o+|good\s+(?:morning|afternoon|evening|night)|thanks?(?:\s+you)?|ok(?:ay)?|bye+)[!.,?\s]*$",
+        low,
+    ):
+        return "greeting", wants_diagram
+    if any(p in low for p in ("what happened to", "status of my", "any update on", "previous issue", "past ticket", "ticket status", "open ticket", "what did we try")):
+        return "ticket_status", wants_diagram
+    if any(p in low for p in ("service status", "service outage", "system status", "is the server down", "are you down", "current outage")):
+        return "service_status", wants_diagram
+    if any(p in low for p in ("what do you remember", "what is my budget", "my preferences", "what did we talk about", "previous conversation")):
+        return "memory_recall", wants_diagram
+
+    # Product purchase / pricing / availability / purchase-link queries (excluding payment errors)
+    is_billing_error = any(err in low for err in ("declined", "double charge", "refund", "failed", "error", "cannot log", "can't log", "crash"))
+    product_signals = (
+        "buy", "cost", "price", "order", "purchase link", "link to order", "link",
+        "available", "in stock", "out of stock", "alternatives", "cheaper",
+        "second option", "first option", "2nd option", "options", "specs", "specification",
+        "release date", "announced", "launch", "iphone", "macbook", "ipad", "pixel", "galaxy", "smartphone", "suggest a phone", "suggest some",
+    )
+    if not is_billing_error and any(sig in low for sig in product_signals):
+        return "product_purchase", wants_diagram
+
+    if any(p in low for p in ("already tried", "i tried", "didn't work", "did not work", "still seeing", "still failing", "came back")):
+        return "followup", wants_diagram
+    if any(p in low for p in ("explain ", "what is ", "how does ", "why does ", "difference between")):
+        return "explanation", wants_diagram
+    if any(p in low for p in ("unacceptable", "ridiculous", "fed up", "cancel my account", "supervisor", "human agent")):
+        return "dissatisfaction", wants_diagram
+    return "troubleshooting", wants_diagram
+
+
+class IssueClassification(BaseModel):
+    category: IssueCategory
+    confidence: float = Field(ge=0.0, le=1.0)
+    matched_signals: List[str] = Field(default_factory=list)
+    escalation_suggested: bool = False
+    sentiment: str = "neutral"
+    frustration_level: str = "calm"
+    frustration_signals: List[str] = Field(default_factory=list)
+    technical_level: str = "balanced"
+    detail_preference: str = "balanced"
+    intent: str = "troubleshooting"
+    wants_diagram: bool = False
+    detected_environment: Dict[str, str] = Field(default_factory=dict)
+    explicit_customer_facts: Dict[str, str] = Field(default_factory=dict)
+
+
+class IssueClassifier:
+    """Deterministic, extensible keyword-and-signal classifier with environment & frustration tracking."""
+
+    def __init__(self, extra_keywords: Dict[IssueCategory, List[str]] | None = None):
+        self._keywords: Dict[IssueCategory, List[str]] = {
+            cat: list(words) for cat, words in _CATEGORY_KEYWORDS.items()
+        }
+        if extra_keywords:
+            for cat, words in extra_keywords.items():
+                self._keywords.setdefault(cat, []).extend(words)
+
+    def classify(self, message: str, *, prior_failures_count: int = 0) -> IssueClassification:
+        text = (message or "").lower()
+        scores: Dict[IssueCategory, int] = {}
+        matches: Dict[IssueCategory, List[str]] = {}
+
+        for category, keywords in self._keywords.items():
+            hit_list = [kw for kw in keywords if kw in text]
+            if hit_list:
+                scores[category] = len(hit_list)
+                matches[category] = hit_list
+
+        sentiment, frustration_level, frustration_signals = detect_sentiment_and_frustration(
+            message, prior_failures_count=prior_failures_count
+        )
+        tech_level, detail_pref = detect_communication_style(message, sentiment=sentiment)
+        intent, wants_diagram = detect_intent_and_diagram(message)
+        detected_env = extract_environment(message)
+        explicit_facts = extract_customer_facts(message)
+        escalation = any(sig in text for sig in _ESCALATION_SIGNALS) or frustration_level == "critical"
+
+        if not scores:
+            return IssueClassification(
+                category=IssueCategory.GENERAL_INQUIRY,
+                confidence=0.45,
+                matched_signals=[],
+                escalation_suggested=escalation,
+                sentiment=sentiment,
+                frustration_level=frustration_level,
+                frustration_signals=frustration_signals,
+                technical_level=tech_level,
+                detail_preference=detail_pref,
+                intent=intent,
+                wants_diagram=wants_diagram,
+                detected_environment=detected_env,
+                explicit_customer_facts=explicit_facts,
+            )
+
+        best_category = max(scores, key=lambda c: scores[c])
+        best_count = scores[best_category]
+        confidence = min(0.95, 0.55 + 0.12 * best_count)
+        return IssueClassification(
+            category=best_category,
+            confidence=round(confidence, 2),
+            matched_signals=matches[best_category],
+            escalation_suggested=escalation,
+            sentiment=sentiment,
+            frustration_level=frustration_level,
+            frustration_signals=frustration_signals,
+            technical_level=tech_level,
+            detail_preference=detail_pref,
+            intent=intent,
+            wants_diagram=wants_diagram,
+            detected_environment=detected_env,
+            explicit_customer_facts=explicit_facts,
+        )

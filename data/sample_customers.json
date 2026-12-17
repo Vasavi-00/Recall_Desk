@@ -1,0 +1,44 @@
+[
+  {
+    "user_id": "usr_sarah_lee",
+    "customer_id": "cust_sarah_lee",
+    "full_name": "Sarah Lee",
+    "email": "sarah.lee@example.com",
+    "role": "customer",
+    "bank_id": "customer-sarah-lee",
+    "tier": "pro",
+    "demo_password": "RecallDemoUser1!",
+    "preferences": {
+      "communication_style": "concise_step_by_step",
+      "preferred_channel": "web_chat"
+    },
+    "constraints": [
+      "Avoid repeating steps already confirmed as failed"
+    ]
+  },
+  {
+    "user_id": "usr_alex_morgan",
+    "customer_id": "cust_alex_morgan",
+    "full_name": "Alex Morgan",
+    "email": "alex.morgan@example.com",
+    "role": "customer",
+    "bank_id": "customer-alex-morgan",
+    "tier": "enterprise",
+    "demo_password": "RecallDemoUser1!",
+    "preferences": {
+      "communication_style": "technical_details"
+    },
+    "constraints": [
+      "Verify file upload constraints before retrying"
+    ]
+  },
+  {
+    "user_id": "usr_admin_demo",
+    "customer_id": null,
+    "full_name": "RecallDesk Admin",
+    "email": "admin@recalldesk.ai",
+    "role": "admin",
+    "bank_id": null,
+    "demo_password": "RecallDemoAdmin1!"
+  }
+]
