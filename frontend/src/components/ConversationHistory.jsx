@@ -82,7 +82,7 @@ export function ConversationHistory({ initialSearch = "", onOpenInWorkspace }) {
     <div style={{ maxWidth: 1280, width: "100%", margin: "0 auto", display: "flex", flexDirection: "column", gap: 14 }}>
       <div className="card memory-control-bar">
         <div className="memory-bar-left" style={{ gap: 8 }}>
-          <div className="search-input-wrap" style={{ minWidth: 210, flex: "1 1 220px" }}>
+          <div className="search-input-wrap" style={{ minWidth: 0, flex: "1 1 200px" }}>
             <Search size={14} className="search-input-icon" />
             <input
               className="input search-input-field memory-control"
@@ -92,14 +92,14 @@ export function ConversationHistory({ initialSearch = "", onOpenInWorkspace }) {
             />
           </div>
           {isAdmin && (
-            <select className="select memory-control" style={{ width: 175 }} value={customerFilter} onChange={(e) => setCustomerFilter(e.target.value)}>
+            <select className="select memory-control" style={{ width: "min(175px, 100%)" }} value={customerFilter} onChange={(e) => setCustomerFilter(e.target.value)}>
               <option value="">All Customers</option>
               {customers.map((c) => (
                 <option key={c.customer_id} value={c.customer_id}>{c.full_name}</option>
               ))}
             </select>
           )}
-          <select className="select memory-control" style={{ width: 165 }} value={category} onChange={(e) => setCategory(e.target.value)}>
+          <select className="select memory-control" style={{ width: "min(165px, 100%)" }} value={category} onChange={(e) => setCategory(e.target.value)}>
             {CATEGORIES.map((c) => (
               <option key={c} value={c}>{c === "all" ? "All Categories" : c.replace(/_/g, " ")}</option>
             ))}

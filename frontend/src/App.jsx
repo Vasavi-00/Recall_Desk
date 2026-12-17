@@ -4,6 +4,7 @@ import {
   Brain,
   CheckCircle2,
   LogIn,
+  Menu,
   MessageSquare,
   Settings,
   ShieldAlert,
@@ -73,6 +74,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
   const [authError, setAuthError] = useState("");
   const [showGuestSettings, setShowGuestSettings] = useState(false);
   const [showTour, setShowTour] = useState(false);
+  const [guestMenuOpen, setGuestMenuOpen] = useState(false);
   const [guestReplyStyle, setGuestReplyStyle] = useState(() => localStorage.getItem("rd_pref_reply_style") || "step-by-step");
   const [guestMemoryMode, setGuestMemoryMode] = useState(() => localStorage.getItem("rd_pref_memory") !== "off");
 
@@ -119,8 +121,15 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
 
   return (
     <div className="guest-chatgpt-shell">
+      {guestMenuOpen && (
+        <div
+          onClick={() => setGuestMenuOpen(false)}
+          style={{ position: "fixed", inset: 0, background: "rgba(23,25,35,0.45)", zIndex: 60 }}
+        />
+      )}
+
       {/* Slim Left Sidebar */}
-      <aside className="sidebar" style={{ background: "#F9FAFD" }}>
+      <aside className={`sidebar guest-sidebar ${guestMenuOpen ? "mobile-open" : ""}`}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "2px 4px" }}>
           <div className="brand-mark">
             <div className="brand-icon">
@@ -131,6 +140,11 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
               <span style={{ fontSize: "0.67rem", fontWeight: 600, color: "var(--text-secondary)" }}>AI Support Agent</span>
             </div>
           </div>
+          {guestMenuOpen && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGuestMenuOpen(false)} aria-label="Close menu">
+              <X size={16} />
+            </button>
+          )}
         </div>
 
         <button
@@ -210,27 +224,35 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
       </aside>
 
       {/* Main ChatGPT-Style Welcome Area */}
-      <div className="main-area guest-hero-stage" style={{ background: "#FFFFFF" }}>
+      <div className="main-area guest-hero-stage guest-main-stage">
         <header className="chatgpt-topbar">
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm mobile-menu-btn"
+              onClick={() => setGuestMenuOpen(true)}
+              aria-label="Open menu"
+            >
+              <Menu size={16} />
+            </button>
             <div className="brand-icon" style={{ width: 28, height: 28 }}>
               <Brain size={15} />
             </div>
             <strong style={{ fontSize: "0.98rem" }}>RecallDesk</strong>
-            <span className="badge badge-accent" style={{ fontSize: "0.7rem" }}>Customer Support AI</span>
+            <span className="badge badge-accent hide-xs" style={{ fontSize: "0.7rem" }}>Customer Support AI</span>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginLeft: "auto" }}>
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm hide-sm"
               onClick={() => setShowTour(true)}
             >
               How it works
             </button>
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm hide-xs"
               onClick={() => quickDemoSignIn("sarah.lee@example.com", "RecallDemoUser1!", "Sarah Lee")}
               disabled={busy}
             >
@@ -249,7 +271,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
               Log in
             </button>
             <button type="button" className="btn btn-primary btn-sm" style={{ borderRadius: 999 }} onClick={() => onOpenAuth("register")}>
-              Sign up for free
+              Sign up <span className="hide-xs">for free</span>
             </button>
           </div>
         </header>

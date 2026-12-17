@@ -56,11 +56,11 @@ export function KnowledgeBasePage() {
     <div style={{ maxWidth: 1280, width: "100%", margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
       <div className="card memory-control-bar">
         <div className="memory-bar-left">
-          <div className="search-input-wrap" style={{ minWidth: 220, flex: "1 1 240px", maxWidth: 360 }}>
+          <div className="search-input-wrap" style={{ minWidth: 0, flex: "1 1 200px", maxWidth: 360 }}>
             <Search size={14} className="search-input-icon" />
             <input className="input search-input-field memory-control" placeholder="Search support playbooks..." value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          <select className="select memory-control" style={{ width: 190 }} value={category} onChange={(e) => setCategory(e.target.value)}>
+          <select className="select memory-control" style={{ width: "min(190px, 100%)" }} value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="all">All Categories</option>
             <option value="authentication">Authentication</option>
             <option value="application_crash">Application Crash</option>

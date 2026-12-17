@@ -95,7 +95,7 @@ export function LandingPage({ onGetStarted, onSignIn }) {
             <strong style={{ fontSize: "0.94rem" }}>Memory Continuity Walkthrough</strong>
             <span className={`badge ${current.badgeClass}`}>{current.badge}</span>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, marginBottom: 14 }}>
+          <div className="walkthrough-tabs">
             {STAGES.map((s, i) => (
               <button
                 key={s.id}

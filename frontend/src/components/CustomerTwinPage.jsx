@@ -116,7 +116,7 @@ export function CustomerTwinPage({ initialCustomerId = null, onOpenConversation 
           {isAdmin ? (
             <select
               className="select memory-control"
-              style={{ minWidth: 220, maxWidth: 280 }}
+              style={{ minWidth: 0, width: "100%", maxWidth: 280 }}
               value={selectedCustomerId}
               onChange={(e) => setSelectedCustomerId(e.target.value)}
             >

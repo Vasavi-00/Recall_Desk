@@ -238,7 +238,7 @@ export function AppShell({ activeTab, onSelectTab, onQuickSearch, onAttachFiles,
 
       <div className={isChatView ? "main-area main-area-chat" : "main-area"}>
         <header className="topbar">
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div className="topbar-left">
             <button
               type="button"
               className="btn btn-secondary btn-sm mobile-menu-btn"
@@ -247,22 +247,23 @@ export function AppShell({ activeTab, onSelectTab, onQuickSearch, onAttachFiles,
             >
               <Menu size={16} />
             </button>
-            <div>
-              <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
+            <div style={{ minWidth: 0 }}>
+              <div className="hide-xs" style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
                 RecallDesk / <span style={{ color: "var(--text)", fontWeight: 600 }}>{activeItem?.label}</span>
               </div>
-              <h2 style={{ fontSize: "1.14rem" }}>{activeItem?.label || "RecallDesk"}</h2>
+              <h2 style={{ fontSize: "1.1rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{activeItem?.label || "RecallDesk"}</h2>
             </div>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div className="topbar-right">
             {activeTab !== "support" && (
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
                 onClick={() => onSelectTab("support")}
+                title="Open Support Chat"
               >
-                <MessageSquare size={14} /> Open Support Chat
+                <MessageSquare size={14} /> <span className="hide-xs">Open Support Chat</span>
               </button>
             )}
             <form onSubmit={handleSearchSubmit} className="search-input-wrap topbar-search">
@@ -316,10 +317,7 @@ export function AppShell({ activeTab, onSelectTab, onQuickSearch, onAttachFiles,
                 <Bell size={15} />
               </button>
               {showNotifs && (
-                <div
-                  className="card-elevated animate-in"
-                  style={{ position: "absolute", right: 0, top: 38, width: 320, padding: 14, zIndex: 50, display: "grid", gap: 8, fontSize: "0.82rem" }}
-                >
+                <div className="card-elevated animate-in notif-popover">
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontWeight: 700 }}>
                     <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
                       <Activity size={14} color="var(--accent)" /> Live Service &amp; Events

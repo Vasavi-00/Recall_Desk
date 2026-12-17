@@ -611,15 +611,35 @@ export function SupportWorkspace({
 
   return (
     <div className="chatgpt-shell">
+      {(showTickets || showMemory) && (
+        <div
+          className="drawer-backdrop"
+          onClick={() => {
+            setShowTickets(false);
+            setShowMemory(false);
+          }}
+        />
+      )}
+
       {/* Optional Left Ticket List Drawer */}
       {showTickets && (
         <aside className="chatgpt-drawer chatgpt-drawer-left">
           <div style={{ padding: 12, borderBottom: "1px solid var(--border)", display: "grid", gap: 9 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
               <strong style={{ fontSize: "0.86rem" }}>Past Tickets</strong>
-              <button type="button" className="btn btn-primary btn-sm" onClick={handleNewConversation}>
-                <Plus size={13} /> New
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <button type="button" className="btn btn-primary btn-sm" onClick={handleNewConversation}>
+                  <Plus size={13} /> New
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm btn-icon drawer-mobile-close"
+                  onClick={() => setShowTickets(false)}
+                  aria-label="Close tickets drawer"
+                >
+                  <X size={14} />
+                </button>
+              </div>
             </div>
             <div className="search-input-wrap">
               <Search size={13} className="search-input-icon" />
@@ -662,7 +682,12 @@ export function SupportWorkspace({
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => setActiveConvId(c.id)}
+                    onClick={() => {
+                      setActiveConvId(c.id);
+                      if (typeof window !== "undefined" && window.innerWidth <= 1024) {
+                        setShowTickets(false);
+                      }
+                    }}
                     style={{
                       textAlign: "left",
                       padding: "9px 10px",
@@ -693,7 +718,7 @@ export function SupportWorkspace({
       <section className="chatgpt-main">
         {/* Clean Slim Sub-Header */}
         <div className="chatgpt-subbar">
-          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
             <button
               type="button"
               className={`btn btn-sm ${showTickets ? "btn-primary" : "btn-secondary"}`}
@@ -707,7 +732,7 @@ export function SupportWorkspace({
             {isAdmin && customers.length > 0 && (
               <select
                 className="select"
-                style={{ padding: "4px 10px", fontSize: "0.8rem", maxWidth: 210 }}
+                style={{ padding: "4px 10px", fontSize: "0.8rem", maxWidth: "min(210px, 100%)", width: "auto" }}
                 value={selectedCustomerId}
                 onChange={(e) => {
                   setSelectedCustomerId(e.target.value);
@@ -722,13 +747,13 @@ export function SupportWorkspace({
               </select>
             )}
             {activeConvMeta && (
-              <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <span className="hide-sm" style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {activeConvMeta.title}
               </span>
             )}
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             {activeConvId && (
               <button
                 type="button"
@@ -1160,16 +1185,26 @@ export function SupportWorkspace({
       {/* Optional Right Customer Memory Drawer */}
       {showMemory && (
         <aside className="chatgpt-drawer chatgpt-drawer-right">
-          <div style={{ padding: 13, borderBottom: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div>
+          <div style={{ padding: 13, borderBottom: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <div style={{ minWidth: 0 }}>
               <strong style={{ fontSize: "0.88rem" }}>What RecallDesk Remembers</strong>
-              <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
+              <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {memoryPanel?.customer_name || user?.full_name}
               </div>
             </div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={loadMemory} aria-label="Refresh memory">
-              <RefreshCw size={14} className={loadingMemory ? "spin" : ""} />
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={loadMemory} aria-label="Refresh memory">
+                <RefreshCw size={14} className={loadingMemory ? "spin" : ""} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm btn-icon drawer-mobile-close"
+                onClick={() => setShowMemory(false)}
+                aria-label="Close memory drawer"
+              >
+                <X size={14} />
+              </button>
+            </div>
           </div>
 
           <div className="panel-body-scroll" style={{ display: "grid", gap: 11, alignContent: "start", padding: 12 }}>

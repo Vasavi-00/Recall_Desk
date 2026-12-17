@@ -108,7 +108,7 @@ export function ResolutionDnaDashboard({ initialCustomerId = null, onOpenConvers
           {isAdmin ? (
             <select
               className="select memory-control"
-              style={{ minWidth: 210, maxWidth: 260 }}
+              style={{ minWidth: 0, width: "100%", maxWidth: 260 }}
               value={selectedCustomerId}
               onChange={(e) => setSelectedCustomerId(e.target.value)}
             >

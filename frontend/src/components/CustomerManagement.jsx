@@ -128,11 +128,11 @@ export function CustomerManagement({ onOpenChatForCustomer, onExploreMemoryForCu
     <div style={{ maxWidth: 1280, width: "100%", margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
       <div className="card memory-control-bar">
         <div className="memory-bar-left">
-          <div className="search-input-wrap" style={{ minWidth: 230, flex: "1 1 240px", maxWidth: 340 }}>
+          <div className="search-input-wrap" style={{ minWidth: 0, flex: "1 1 200px", maxWidth: 340 }}>
             <Search size={14} className="search-input-icon" />
             <input className="input search-input-field memory-control" placeholder="Search by name, email, or bank ID..." value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
-          <select className="select memory-control" style={{ width: 165 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <select className="select memory-control" style={{ width: "min(165px, 100%)" }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="active">Active Customers</option>
             <option value="archived">Archived</option>
             <option value="all">All Statuses</option>

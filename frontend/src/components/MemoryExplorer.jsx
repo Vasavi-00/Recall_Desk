@@ -259,7 +259,7 @@ export function MemoryExplorer({ initialCustomerId = null }) {
           {isAdmin ? (
             <select
               className="select memory-control"
-              style={{ minWidth: 210, maxWidth: 240 }}
+              style={{ minWidth: 0, flex: "1 1 180px", maxWidth: 260 }}
               value={selectedCustomerId}
               onChange={(e) => setSelectedCustomerId(e.target.value)}
             >
@@ -280,7 +280,7 @@ export function MemoryExplorer({ initialCustomerId = null }) {
             )
           )}
 
-          <div className="search-input-wrap" style={{ minWidth: 200, flex: "1 1 240px", maxWidth: 320 }}>
+          <div className="search-input-wrap" style={{ minWidth: 0, flex: "1 1 200px", maxWidth: 320 }}>
             <Search size={14} className="search-input-icon" />
             <input
               className="input search-input-field memory-control"
