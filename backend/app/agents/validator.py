@@ -249,6 +249,23 @@ class MemoryAndResponseValidator:
                             "during this check—please verify on the official manufacturer store before purchasing.*"
                         )
 
+        # 3) Redundant environment question check (never re-ask OS/browser/device already verified)
+        if intent in {"troubleshooting", "followup", "dissatisfaction"} and validated_memories.verified_facts:
+            vf = {k.lower(): str(v) for k, v in validated_memories.verified_facts.items() if v}
+            redundant_env_checks = [
+                ("os", re.compile(r"\b(?:which|what)\s+(?:operating\s+system|os)\b|\bare\s+you\s+on\s+windows\s+or\s+mac\b", re.IGNORECASE)),
+                ("browser", re.compile(r"\b(?:which|what)\s+browser(?:\s+are\s+you\s+using)?\b", re.IGNORECASE)),
+                ("device", re.compile(r"\b(?:which|what)\s+device(?:\s+are\s+you\s+using)?\b", re.IGNORECASE)),
+            ]
+            for env_key, pat in redundant_env_checks:
+                if vf.get(env_key) and pat.search(text):
+                    issues.append(f"redundant_environment_question:{env_key}")
+                    needs_regen = True
+                    correction_parts.append(
+                        f"The customer's {env_key} is already verified as '{vf[env_key]}'. "
+                        f"Do NOT ask which {env_key} they are using; reference '{vf[env_key]}' directly instead."
+                    )
+
         return ResponseValidationResult(
             cleaned_text=text.strip(),
             needs_regeneration=needs_regen,

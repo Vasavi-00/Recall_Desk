@@ -45,6 +45,9 @@ class Settings(BaseModel):
     # Groq LLM configuration
     groq_api_key: str | None = Field(default_factory=lambda: os.getenv("GROQ_API_KEY") or None)
     groq_model: str = Field(default_factory=lambda: os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"))
+    groq_fallback_model: str = Field(
+        default_factory=lambda: os.getenv("GROQ_FALLBACK_MODEL", "openai/gpt-oss-20b")
+    )
     groq_timeout_seconds: float = Field(
         default_factory=lambda: float(os.getenv("GROQ_TIMEOUT_SECONDS", "30.0"))
     )

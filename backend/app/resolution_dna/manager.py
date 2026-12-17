@@ -67,37 +67,26 @@ class ResolutionDNAManager:
         self.pattern_analyzer = FailurePatternAnalyzer()
         self.recommender = NextBestActionRecommender()
 
-    def analyze_issue_turn(
+    def _analyze_with_context(
         self,
         *,
+        t0: float,
         customer_id: str,
-        customer_name: str,
-        bank_id: str,
         message: str,
         issue_id: str,
         conversation_id: str,
-        stored_environment: dict[str, str] | None = None,
-        has_prior_turns_in_conversation: bool = False,
-        memory_context: RetrievedMemoryContext | None = None,
-        persist: bool = True,
+        stored_environment: dict[str, str] | None,
+        has_prior_turns_in_conversation: bool,
+        memory_context: RetrievedMemoryContext,
+        persist: bool,
     ) -> ResolutionDNAAnalysis:
-        t0 = time.perf_counter()
-
-        # RECALL from Hindsight if caller didn't already pass context
-        if memory_context is None:
-            memory_context = self.retrieval.retrieve_context_sync(
-                bank_id=resolve_bank_id(bank_id=bank_id, customer_name=customer_name),
-                customer_name=customer_name,
-                customer_id=customer_id,
-                query=message,
-            )
-
         fingerprint = self.fingerprinter.extract_fingerprint(
             message,
             stored_environment=stored_environment,
             issue_id=issue_id,
             conversation_id=conversation_id,
         )
+        cls_res = self.fingerprinter._classifier.classify(message)
 
         recurrence = self.recurrence_detector.detect_recurrence(
             customer_id=customer_id,
@@ -105,6 +94,7 @@ class ResolutionDNAManager:
             current_issue_id=issue_id,
             current_conversation_id=conversation_id,
             has_prior_turns_in_conversation=has_prior_turns_in_conversation,
+            is_followup=(cls_res.intent == "followup"),
         )
         fingerprint.occurrence_count = recurrence.occurrence_count
 
@@ -203,21 +193,88 @@ class ResolutionDNAManager:
             retrieval_latency_ms=latency_ms,
         )
 
-    def record_turn_attempt(
+    def analyze_issue_turn(
+        self,
+        *,
+        customer_id: str,
+        customer_name: str,
+        bank_id: str,
+        message: str,
+        issue_id: str,
+        conversation_id: str,
+        stored_environment: dict[str, str] | None = None,
+        has_prior_turns_in_conversation: bool = False,
+        memory_context: RetrievedMemoryContext | None = None,
+        persist: bool = True,
+    ) -> ResolutionDNAAnalysis:
+        t0 = time.perf_counter()
+        if memory_context is None:
+            memory_context = self.retrieval.retrieve_context_sync(
+                bank_id=resolve_bank_id(bank_id=bank_id, customer_name=customer_name),
+                customer_name=customer_name,
+                customer_id=customer_id,
+                query=message,
+            )
+        return self._analyze_with_context(
+            t0=t0,
+            customer_id=customer_id,
+            message=message,
+            issue_id=issue_id,
+            conversation_id=conversation_id,
+            stored_environment=stored_environment,
+            has_prior_turns_in_conversation=has_prior_turns_in_conversation,
+            memory_context=memory_context,
+            persist=persist,
+        )
+
+    async def aanalyze_issue_turn(
+        self,
+        *,
+        customer_id: str,
+        customer_name: str,
+        bank_id: str,
+        message: str,
+        issue_id: str,
+        conversation_id: str,
+        stored_environment: dict[str, str] | None = None,
+        has_prior_turns_in_conversation: bool = False,
+        memory_context: RetrievedMemoryContext | None = None,
+        persist: bool = True,
+    ) -> ResolutionDNAAnalysis:
+        t0 = time.perf_counter()
+        if memory_context is None:
+            memory_context = await self.retrieval.aretrieve_context(
+                bank_id=resolve_bank_id(bank_id=bank_id, customer_name=customer_name),
+                customer_name=customer_name,
+                customer_id=customer_id,
+                query=message,
+            )
+        return self._analyze_with_context(
+            t0=t0,
+            customer_id=customer_id,
+            message=message,
+            issue_id=issue_id,
+            conversation_id=conversation_id,
+            stored_environment=stored_environment,
+            has_prior_turns_in_conversation=has_prior_turns_in_conversation,
+            memory_context=memory_context,
+            persist=persist,
+        )
+
+    def _prepare_dna_attempt(
         self,
         *,
         analysis: ResolutionDNAAnalysis,
         customer_id: str,
         customer_name: str,
-        bank_id: str,
         issue_id: str,
         conversation_id: str,
         recommendation_id: str,
         recommended_action: str,
         idempotency_key: str | None = None,
-    ) -> None:
+    ) -> str | None:
         nba = analysis.next_best_action
-        attempt, duplicate = self.history_tracker.record_suggested_attempt(
+        _, duplicate = self.history_tracker.record_suggested_attempt(
             customer_id=customer_id,
             issue_id=issue_id,
             ticket_id=conversation_id,
@@ -232,15 +289,40 @@ class ResolutionDNAManager:
             requires_confirmation=nba.requires_confirmation,
             idempotency_key=idempotency_key or f"rec:{recommendation_id}",
         )
-        if not duplicate:
-            # Retain structured DNA event into Hindsight non-fatally
+        if duplicate:
+            return None
+        return (
+            f"RESOLUTION DNA ATTEMPT | CUSTOMER: {customer_name} | "
+            f"ISSUE: {analysis.fingerprint.primary_issue} ({analysis.recurrence.classification.value}) | "
+            f"PROPOSED: {recommended_action} | CONFIDENCE: {nba.confidence:.2f} | "
+            f"STATUS: suggested"
+        )
+
+    def record_turn_attempt(
+        self,
+        *,
+        analysis: ResolutionDNAAnalysis,
+        customer_id: str,
+        customer_name: str,
+        bank_id: str,
+        issue_id: str,
+        conversation_id: str,
+        recommendation_id: str,
+        recommended_action: str,
+        idempotency_key: str | None = None,
+    ) -> None:
+        content = self._prepare_dna_attempt(
+            analysis=analysis,
+            customer_id=customer_id,
+            customer_name=customer_name,
+            issue_id=issue_id,
+            conversation_id=conversation_id,
+            recommendation_id=recommendation_id,
+            recommended_action=recommended_action,
+            idempotency_key=idempotency_key,
+        )
+        if content:
             try:
-                content = (
-                    f"RESOLUTION DNA ATTEMPT | CUSTOMER: {customer_name} | "
-                    f"ISSUE: {analysis.fingerprint.primary_issue} ({analysis.recurrence.classification.value}) | "
-                    f"PROPOSED: {recommended_action} | CONFIDENCE: {nba.confidence:.2f} | "
-                    f"STATUS: suggested"
-                )
                 self.retention.retain_memory_sync(
                     bank_id=resolve_bank_id(bank_id=bank_id, customer_name=customer_name),
                     customer_name=customer_name,
@@ -258,32 +340,56 @@ class ResolutionDNAManager:
             except Exception as exc:
                 logger.warning("Failed to retain Resolution DNA attempt in Hindsight", extra={"extra_fields": {"error": str(exc)}})
 
-    def get_dashboard(
+    async def arecord_turn_attempt(
+        self,
+        *,
+        analysis: ResolutionDNAAnalysis,
+        customer_id: str,
+        customer_name: str,
+        bank_id: str,
+        issue_id: str,
+        conversation_id: str,
+        recommendation_id: str,
+        recommended_action: str,
+        idempotency_key: str | None = None,
+    ) -> None:
+        content = self._prepare_dna_attempt(
+            analysis=analysis,
+            customer_id=customer_id,
+            customer_name=customer_name,
+            issue_id=issue_id,
+            conversation_id=conversation_id,
+            recommendation_id=recommendation_id,
+            recommended_action=recommended_action,
+            idempotency_key=idempotency_key,
+        )
+        if content:
+            try:
+                await self.retention.aretain_memory(
+                    bank_id=resolve_bank_id(bank_id=bank_id, customer_name=customer_name),
+                    customer_name=customer_name,
+                    customer_id=customer_id,
+                    content=content,
+                    category=MemoryCategory.TROUBLESHOOTING_SUGGESTION,
+                    outcome_status=OutcomeStatus.AI_SUGGESTED,
+                    evidence_source=EvidenceSource.AI_AGENT,
+                    issue_id=issue_id,
+                    conversation_id=conversation_id,
+                    recommendation_id=recommendation_id,
+                    issue_category=analysis.fingerprint.issue_category,
+                    allow_duplicate=False,
+                )
+            except Exception as exc:
+                logger.warning("Failed to retain Resolution DNA attempt in Hindsight", extra={"extra_fields": {"error": str(exc)}})
+
+    def _assemble_dashboard(
         self,
         *,
         customer_id: str,
-        include_reflection: bool = False,
+        customer_name: str,
+        bank_id: str,
+        memory_context: RetrievedMemoryContext,
     ) -> ResolutionDNADashboardResponse:
-        profile = self.customer_repo.get_by_id(customer_id)
-        if not profile:
-            raise ValueError(f"Customer profile not found: {customer_id}")
-
-        bank_id = profile["bank_id"]
-        customer_name = profile["full_name"]
-
-        memory_context = self.retrieval.retrieve_context_sync(
-            bank_id=bank_id,
-            customer_name=customer_name,
-            customer_id=customer_id,
-            query="troubleshooting history failed resolved recurring issues",
-        )
-        if include_reflection and memory_context.available:
-            self.reflection.reflect_customer_history_sync(
-                bank_id=bank_id,
-                customer_name=customer_name,
-                customer_id=customer_id,
-                focus_query="Summarize confirmed successes, confirmed failures, relapsed temporary fixes, and recurring issue patterns.",
-            )
 
         issues = self.issue_repo.list_issues_for_customer(customer_id)
         fp_rows = self.dna_repo.list_fingerprints_for_customer(customer_id)
@@ -395,4 +501,68 @@ class ResolutionDNAManager:
             next_best_action=next_action,
             issue_relationships=relationships,
             metrics=metrics,
+        )
+
+    def get_dashboard(
+        self,
+        *,
+        customer_id: str,
+        include_reflection: bool = False,
+    ) -> ResolutionDNADashboardResponse:
+        profile = self.customer_repo.get_by_id(customer_id)
+        if not profile:
+            raise ValueError(f"Customer profile not found: {customer_id}")
+
+        bank_id = profile["bank_id"]
+        customer_name = profile["full_name"]
+        memory_context = self.retrieval.retrieve_context_sync(
+            bank_id=bank_id,
+            customer_name=customer_name,
+            customer_id=customer_id,
+            query="troubleshooting history failed resolved recurring issues",
+        )
+        if include_reflection and memory_context.available:
+            self.reflection.reflect_customer_history_sync(
+                bank_id=bank_id,
+                customer_name=customer_name,
+                customer_id=customer_id,
+                focus_query="Summarize confirmed successes, confirmed failures, relapsed temporary fixes, and recurring issue patterns.",
+            )
+        return self._assemble_dashboard(
+            customer_id=customer_id,
+            customer_name=customer_name,
+            bank_id=bank_id,
+            memory_context=memory_context,
+        )
+
+    async def aget_dashboard(
+        self,
+        *,
+        customer_id: str,
+        include_reflection: bool = False,
+    ) -> ResolutionDNADashboardResponse:
+        profile = self.customer_repo.get_by_id(customer_id)
+        if not profile:
+            raise ValueError(f"Customer profile not found: {customer_id}")
+
+        bank_id = profile["bank_id"]
+        customer_name = profile["full_name"]
+        memory_context = await self.retrieval.aretrieve_context(
+            bank_id=bank_id,
+            customer_name=customer_name,
+            customer_id=customer_id,
+            query="troubleshooting history failed resolved recurring issues",
+        )
+        if include_reflection and memory_context.available:
+            await self.reflection.areflect_customer_history(
+                bank_id=bank_id,
+                customer_name=customer_name,
+                customer_id=customer_id,
+                focus_query="Summarize confirmed successes, confirmed failures, relapsed temporary fixes, and recurring issue patterns.",
+            )
+        return self._assemble_dashboard(
+            customer_id=customer_id,
+            customer_name=customer_name,
+            bank_id=bank_id,
+            memory_context=memory_context,
         )

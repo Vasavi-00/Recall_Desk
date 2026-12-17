@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from typing import Any
 
@@ -969,3 +970,167 @@ class ResolutionDNARepository:
             "SELECT * FROM resolution_patterns WHERE customer_id = ? ORDER BY occurrence_count DESC, updated_at DESC",
             (customer_id,),
         )
+
+
+_KB_STOPWORDS = {
+    "the", "and", "for", "with", "that", "this", "from", "have", "your", "still",
+    "what", "when", "where", "which", "how", "why", "can", "could", "would", "should",
+    "issue", "problem", "error", "help", "please", "tried", "not", "working", "already",
+}
+
+
+def _tokenize_kb(text: str) -> set[str]:
+    return {
+        tok
+        for tok in re.findall(r"[a-z0-9_]{3,}", (text or "").lower())
+        if tok not in _KB_STOPWORDS
+    }
+
+
+class KnowledgeRepository:
+    """Data access and relevance retrieval for Knowledge Base articles and FAQs."""
+
+    def __init__(self, db: DatabaseManager):
+        self.db = db
+
+    @staticmethod
+    def _deserialize(row: dict[str, Any]) -> dict[str, Any]:
+        item = dict(row)
+        item["steps"] = json.loads(item.pop("steps_json", None) or "[]")
+        item["symptom_keywords"] = json.loads(item.pop("symptom_keywords_json", None) or "[]")
+        return item
+
+    def list_articles(
+        self,
+        *,
+        q: str | None = None,
+        category: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if category and category != "all":
+            clauses.append("category = ?")
+            params.append(category)
+        if q and q.strip():
+            like = f"%{q.strip()}%"
+            clauses.append("(title LIKE ? OR summary LIKE ? OR symptom_keywords_json LIKE ?)")
+            params.extend([like, like, like])
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        rows = self.db.fetch_all(
+            f"SELECT * FROM knowledge_articles {where} ORDER BY updated_at DESC",
+            tuple(params),
+        )
+        return [self._deserialize(r) for r in rows]
+
+    def create_article(
+        self,
+        *,
+        article_id: str,
+        title: str,
+        category: str,
+        product_version: str | None,
+        summary: str,
+        steps: list[str],
+        symptom_keywords: list[str],
+    ) -> dict[str, Any]:
+        now = utcnow_iso()
+        self.db.execute(
+            """
+            INSERT INTO knowledge_articles
+                (id, title, category, product_version, symptom_keywords_json, steps_json, summary, verified_count, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+            """,
+            (
+                article_id,
+                title.strip(),
+                category.strip(),
+                (product_version or "All").strip(),
+                json.dumps(symptom_keywords),
+                json.dumps(steps),
+                summary.strip(),
+                now,
+                now,
+            ),
+        )
+        row = self.db.fetch_one("SELECT * FROM knowledge_articles WHERE id = ?", (article_id,))
+        return self._deserialize(row or {})
+
+    def retrieve_relevant(
+        self,
+        query: str,
+        *,
+        issue_category: str | None = None,
+        prior_context_text: str | None = None,
+        limit: int = 3,
+    ) -> list[dict[str, Any]]:
+        """Score and return Knowledge Base playbooks/FAQs matching query, category, and prior context."""
+        articles = self.list_articles()
+        if not articles:
+            return []
+
+        query_lower = (query or "").lower()
+        query_tokens = _tokenize_kb(query)
+        prior_tokens = _tokenize_kb(prior_context_text or "")
+        scored: list[dict[str, Any]] = []
+
+        for art in articles:
+            score = 0.0
+            matched_keywords: list[str] = []
+            art_cat = str(art.get("category") or "").lower()
+
+            if issue_category and issue_category != "general_inquiry" and art_cat == issue_category.lower():
+                score += 3.0
+
+            keywords = [str(k).strip().lower() for k in art.get("symptom_keywords") or [] if str(k).strip()]
+            for kw in keywords:
+                if kw in query_lower:
+                    score += 2.5
+                    matched_keywords.append(kw)
+                elif kw in query_tokens:
+                    score += 2.0
+                    matched_keywords.append(kw)
+                elif prior_context_text and kw in prior_context_text.lower():
+                    score += 1.0
+                    matched_keywords.append(f"prior:{kw}")
+
+            title_tokens = _tokenize_kb(art.get("title") or "")
+            summary_tokens = _tokenize_kb(art.get("summary") or "")
+            steps_tokens = _tokenize_kb(" ".join(str(s) for s in art.get("steps") or []))
+
+            score += 1.8 * len(query_tokens & title_tokens)
+            score += 1.1 * len(query_tokens & summary_tokens)
+            score += 0.7 * len(query_tokens & steps_tokens)
+
+            if prior_tokens:
+                score += 0.6 * len(prior_tokens & title_tokens)
+                score += 0.4 * len(prior_tokens & summary_tokens)
+
+            if score < 2.0:
+                continue
+
+            verified_bonus = min(1.0, float(art.get("verified_count") or 0) * 0.1)
+            art_copy = dict(art)
+            art_copy["match_score"] = round(score + verified_bonus, 2)
+            art_copy["matched_keywords"] = list(dict.fromkeys(matched_keywords))[:6]
+            scored.append(art_copy)
+
+        scored.sort(key=lambda a: (a["match_score"], a.get("verified_count", 0)), reverse=True)
+        return scored[: max(1, limit)]
+
+    @staticmethod
+    def format_for_prompt(articles: list[dict[str, Any]]) -> str:
+        """Render retrieved KB articles into a structured prompt block."""
+        if not articles:
+            return "No matching internal Knowledge Base playbooks or FAQs found for this query."
+        blocks: list[str] = []
+        for idx, art in enumerate(articles, start=1):
+            steps = art.get("steps") or []
+            steps_text = "\n".join(f"   {i}. {st}" for i, st in enumerate(steps, start=1)) if steps else "   (No step list)"
+            kw_note = f" | matched={', '.join(art['matched_keywords'])}" if art.get("matched_keywords") else ""
+            blocks.append(
+                f"{idx}. [KB #{art.get('id')} | category={art.get('category')} | version={art.get('product_version') or 'All'} | score={art.get('match_score', 0)}{kw_note}]\n"
+                f"   Title: {art.get('title')}\n"
+                f"   Summary: {art.get('summary')}\n"
+                f"   Documented Steps:\n{steps_text}"
+            )
+        return "\n\n".join(blocks)

@@ -340,6 +340,46 @@ def extract_customer_facts(message: str) -> Dict[str, str]:
     return facts
 
 
+_TRIED_FAILURE_PATTERNS = (
+    re.compile(
+        r"\b(?:i\s+)?(?:already\s+)?tried\s+([^.!?\n]{3,140}?)"
+        r"(?:,?\s*(?:and\s+)?(?:neither|nothing|none\s+of\s+(?:them|those)|it|that|this)\s+"
+        r"(?:worked|helped|fixed\s+it|resolved\s+it)|,?\s*(?:without\s+success|but\s+it\s+(?:still|didn'?t|did\s+not)))",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b([a-z0-9][a-z0-9\s\-_'/]{3,80}?)\s+(?:did\s+not|didn'?t|failed\s+to)\s+(?:work|help|fix|resolve)\b",
+        re.IGNORECASE,
+    ),
+)
+_SPLIT_ATTEMPTS_RE = re.compile(r"\s*(?:,|;|\band\b)\s*", re.IGNORECASE)
+
+
+def extract_reported_failed_attempts(message: str) -> List[str]:
+    """Deterministically extract troubleshooting steps the customer states they tried and failed."""
+    raw = (message or "").strip()
+    if not raw:
+        return []
+    found: List[str] = []
+    seen: set[str] = set()
+    for pat in _TRIED_FAILURE_PATTERNS:
+        for m in pat.finditer(raw):
+            chunk = m.group(1).strip(" .,:;\"'")
+            if not chunk or len(chunk) < 4:
+                continue
+            parts = _SPLIT_ATTEMPTS_RE.split(chunk) if (" and " in chunk.lower() or "," in chunk) else [chunk]
+            for part in parts:
+                cleaned = " ".join(part.split()).strip(" .,:;\"'")
+                cleaned = re.sub(r"^(?:to|both|either)\s+", "", cleaned, flags=re.IGNORECASE).strip()
+                if len(cleaned) < 4 or cleaned.lower() in {"this", "that", "it", "them", "anything", "everything"}:
+                    continue
+                norm = cleaned.lower()
+                if norm not in seen:
+                    seen.add(norm)
+                    found.append(cleaned[:120])
+    return found[:5]
+
+
 def detect_intent_and_diagram(message: str) -> tuple[str, bool]:
     """Identify customer conversational intent and whether a diagram was explicitly requested."""
     low = (message or "").strip().lower()
@@ -369,7 +409,7 @@ def detect_intent_and_diagram(message: str) -> tuple[str, bool]:
     if not is_billing_error and any(sig in low for sig in product_signals):
         return "product_purchase", wants_diagram
 
-    if any(p in low for p in ("already tried", "i tried", "didn't work", "did not work", "still seeing", "still failing", "came back")):
+    if any(p in low for p in ("already tried", "i tried", "didn't work", "did not work", "still seeing", "still failing", "still happening", "still stuck", "came back", "same issue", "same problem")):
         return "followup", wants_diagram
     if any(p in low for p in ("explain ", "what is ", "how does ", "why does ", "difference between")):
         return "explanation", wants_diagram
@@ -392,6 +432,7 @@ class IssueClassification(BaseModel):
     wants_diagram: bool = False
     detected_environment: Dict[str, str] = Field(default_factory=dict)
     explicit_customer_facts: Dict[str, str] = Field(default_factory=dict)
+    reported_failed_attempts: List[str] = Field(default_factory=list)
 
 
 class IssueClassifier:
@@ -423,6 +464,7 @@ class IssueClassifier:
         intent, wants_diagram = detect_intent_and_diagram(message)
         detected_env = extract_environment(message)
         explicit_facts = extract_customer_facts(message)
+        reported_failures = extract_reported_failed_attempts(message)
         escalation = any(sig in text for sig in _ESCALATION_SIGNALS) or frustration_level == "critical"
 
         if not scores:
@@ -440,6 +482,7 @@ class IssueClassifier:
                 wants_diagram=wants_diagram,
                 detected_environment=detected_env,
                 explicit_customer_facts=explicit_facts,
+                reported_failed_attempts=reported_failures,
             )
 
         best_category = max(scores, key=lambda c: scores[c])
@@ -459,4 +502,5 @@ class IssueClassifier:
             wants_diagram=wants_diagram,
             detected_environment=detected_env,
             explicit_customer_facts=explicit_facts,
+            reported_failed_attempts=reported_failures,
         )

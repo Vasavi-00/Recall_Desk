@@ -19,7 +19,10 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.agents.agent import SupportAgent
 from app.agents.followup_resolver import FollowUpResolver
+from app.agents.issue_classifier import extract_reported_failed_attempts
+from app.agents.reasoning import TroubleshootingReasoner
 from app.agents.researcher import ResearchedResource, ResearchBundle, ResourceResearcher
+from app.agents.validator import MemoryAndResponseValidator, ValidatedMemoryBundle
 from app.api.deps import get_agent, get_database, get_hindsight_client, reset_rate_limiter
 from app.core.config import Settings
 from app.database.connection import DatabaseManager
@@ -437,6 +440,254 @@ class TestAIIntelligenceFixes(unittest.TestCase):
             diag_res = client.get("/api/intelligence/execution-diagnostics", headers=admin_h)
             self.assertEqual(diag_res.status_code, 200)
             self.assertGreaterEqual(len(diag_res.json()["items"]), 1)
+
+    def test_k_knowledge_base_retrieval_and_two_conversation_followup_memory(self) -> None:
+        """TEST K — Knowledge Base articles are retrieved into prompt & Conversation 2 vague follow-up retrieves Conversation 1 memory."""
+        app, state = self._app(
+            [
+                {
+                    "customer_message": "Let's collect your desktop crash logs first before trying Safe Mode.",
+                    "issue_category": "technical_error",
+                    "is_troubleshooting": True,
+                    "recommended_action": "Collect application crash logs from Event Viewer",
+                    "reason_for_recommendation": "From Knowledge Base playbook kb_app_crash_diagnostics",
+                    "confidence": "high",
+                },
+                {
+                    "customer_message": "Since collecting crash logs didn't resolve the Windows 11 startup crash, please test Safe Mode next and check for custom SSO timeouts.",
+                    "issue_category": "technical_error",
+                    "is_troubleshooting": True,
+                    "recommended_action": "Launch the application in Safe Mode with third-party plugins disabled",
+                    "reason_for_recommendation": "Skipped confirmed failed crash log collection and used KB + custom playbook",
+                    "confidence": "high",
+                },
+            ]
+        )
+        with TestClient(app) as client:
+            admin_h = self._login(client, "admin@recalldesk.ai", "RecallDemoAdmin1!")
+            sarah_h = self._login(client, "sarah.lee@example.com", "RecallDemoUser1!")
+
+            # Admin publishes a new Knowledge Base playbook via API
+            kb_res = client.post(
+                "/api/knowledge",
+                headers=admin_h,
+                json={
+                    "title": "Windows Desktop Startup Freeze After Sync",
+                    "category": "technical_error",
+                    "product_version": "2.5.0",
+                    "summary": "Playbook when desktop app freezes on startup after background sync.",
+                    "steps": [
+                        "Launch in Safe Mode with --disable-sync flag.",
+                        "Inspect sync_state.json for locked cache.",
+                    ],
+                    "symptom_keywords": ["startup", "crash", "windows", "sync", "freeze"],
+                },
+            )
+            self.assertEqual(kb_res.status_code, 200)
+            created_kb_id = kb_res.json()["id"]
+
+            # Conversation 1: Sarah reports issue & confirms failed attempt
+            c1 = client.post(
+                "/api/chat/message",
+                headers=sarah_h,
+                json={"message": "My desktop app keeps crashing on startup on Windows 11 after sync."},
+            )
+            self.assertEqual(c1.status_code, 200)
+            c1_data = c1.json()
+            self.assertTrue(len(c1_data["knowledge_sources"]) >= 1)
+            c1_prompt = state["prompts"][0][1]["content"]
+            self.assertIn("<knowledge_base_context>", c1_prompt)
+            self.assertIn(created_kb_id, c1_prompt)
+
+            fb = client.post(
+                "/api/chat/feedback",
+                headers=sarah_h,
+                json={
+                    "recommendation_id": c1_data["recommendation_id"],
+                    "outcome": "failed",
+                    "customer_statement": "Collecting crash logs did not fix the startup crash.",
+                },
+            )
+            self.assertEqual(fb.status_code, 200)
+
+            # Conversation 2: Brand new conversation (no conversation_id), vague follow-up without repeating original details
+            c2 = client.post(
+                "/api/chat/message",
+                headers=admin_h,
+                json={
+                    "customer_id": "cust_sarah_lee",
+                    "message": "It is still happening. What should I try next?",
+                },
+            )
+            self.assertEqual(c2.status_code, 200)
+            c2_data = c2.json()
+            c2_prompt = state["prompts"][1][1]["content"]
+            self.assertIn("<previous_chats_continuity>", c2_prompt)
+            self.assertIn("crashing on startup on Windows 11", c2_prompt)
+            self.assertIn("CONFIRMED FAILED SOLUTIONS TO AVOID REPEATING", c2_prompt)
+            self.assertIn("Collect application crash logs from Event Viewer", c2_prompt)
+            self.assertIn("<knowledge_base_context>", c2_prompt)
+            diag = c2_data["execution_diagnostics"]
+            self.assertTrue(diag["knowledge_retrieval_attempted"])
+            self.assertGreaterEqual(diag["knowledge_articles_retrieved_count"], 1)
+            self.assertGreaterEqual(diag["relevant_memories_retrieved_count"], 1)
+
+    def test_l_advanced_accuracy_guards_and_model_fallback(self) -> None:
+        """TEST L — Inline failure extraction/retention, prose zero-repeat guard, redundant OS guard, 429 fallback, and vague follow-up anchoring."""
+        # 1) Inline failed attempt extraction
+        extracted = extract_reported_failed_attempts(
+            "My VPN keeps disconnecting on Windows 11. I already tried restarting my laptop and reinstalling the app, neither worked."
+        )
+        joined = " | ".join(extracted).lower()
+        self.assertIn("restarting", joined)
+        self.assertIn("reinstalling", joined)
+
+        # 2) Prose-level confirmed failure detection
+        reasoner = TroubleshootingReasoner()
+        repeated = reasoner.repeats_confirmed_failure_in_response(
+            recommended_action="Inspect VPN MTU configuration",
+            customer_message="Please start by restarting your laptop to clear any stuck socket.",
+            blocked_failed_solutions=["restarting my laptop"],
+        )
+        self.assertIsNotNone(repeated)
+
+        # 3) Redundant environment question guard
+        val = MemoryAndResponseValidator().validate_response(
+            response_text="Could you tell me what OS you are running before we proceed?",
+            intent="followup",
+            validated_memories=ValidatedMemoryBundle(verified_facts={"os": "Windows 11"}),
+            current_message="It is still happening.",
+        )
+        self.assertTrue(val.needs_regeneration)
+        self.assertIn("redundant_environment_question:os", val.issues_detected)
+
+        # 4) Automatic Groq fallback from primary model (429) to groq_fallback_model
+        fb_cfg = self.settings.model_copy(
+            update={
+                "groq_model": "openai/gpt-oss-120b",
+                "groq_fallback_model": "openai/gpt-oss-20b",
+                "groq_max_retries": 0,
+            }
+        )
+        seen_models: list[str] = []
+
+        def _fallback_sync(**kwargs):
+            model = kwargs.get("model", "")
+            seen_models.append(model)
+            if model == "openai/gpt-oss-120b":
+                raise RuntimeError("Error code: 429 - Rate limit reached for model openai/gpt-oss-120b")
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(
+                            content=json.dumps(
+                                {
+                                    "customer_message": "Next, test IKEv2 over TCP 443 and inspect event ID 20225.",
+                                    "issue_category": "technical_error",
+                                    "is_troubleshooting": True,
+                                    "recommended_action": "Switch VPN tunnel protocol to IKEv2 over TCP 443",
+                                    "reason_for_recommendation": "Fallback model diagnostic after primary 429",
+                                    "confidence": "high",
+                                }
+                            )
+                        )
+                    )
+                ],
+                usage=SimpleNamespace(prompt_tokens=60, completion_tokens=30, total_tokens=90),
+            )
+
+        async def _fallback_async(**kwargs):
+            return _fallback_sync(**kwargs)
+
+        fb_sc = MagicMock()
+        fb_sc.chat.completions.create = MagicMock(side_effect=_fallback_sync)
+        fb_ac = MagicMock()
+        fb_ac.chat.completions.create = MagicMock(side_effect=_fallback_async)
+        fb_agent = SupportAgent(
+            settings=fb_cfg,
+            memory_client=self.mem,
+            researcher=ResourceResearcher(fb_cfg),
+            groq_client=fb_sc,
+            async_groq_client=fb_ac,
+        )
+        fb_res = fb_agent.generate_response_sync(
+            bank_id="customer:cust_fallback_check",
+            customer_name="Fallback Tester",
+            customer_id="cust_fallback_check",
+            customer_message="My desktop app throws connection timeout 504.",
+        )
+        self.assertEqual(seen_models, ["openai/gpt-oss-120b", "openai/gpt-oss-20b"])
+        self.assertEqual(fb_res.model, "openai/gpt-oss-20b")
+        self.assertEqual(
+            fb_res.execution_diagnostics["model_response_generated"]["model"],
+            "openai/gpt-oss-20b",
+        )
+
+        # 5) End-to-end: inline CONFIRMED_FAILURE persistence + prose zero-repeat regeneration + vague follow-up RECURRING_ISSUE anchoring
+        fresh_sdk = ProvenanceFakeHindsight()
+        app, state = self._app(
+            [
+                {
+                    "customer_message": "Noted that restarting your laptop and reinstalling didn't fix it. Let's inspect split-tunnel DNS on Windows 11.",
+                    "issue_category": "technical_error",
+                    "is_troubleshooting": True,
+                    "recommended_action": "Inspect split-tunnel DNS settings on Windows 11",
+                    "reason_for_recommendation": "Avoided inline failed attempts",
+                    "confidence": "high",
+                },
+                {
+                    # Draft accidentally repeats a failed step in prose (even with a different recommended_action)
+                    "customer_message": "First try restarting your laptop, then check VPN adapter drivers.",
+                    "issue_category": "technical_error",
+                    "is_troubleshooting": True,
+                    "recommended_action": "Check VPN adapter driver bindings",
+                    "reason_for_recommendation": "Should trigger prose zero-repeat guard",
+                    "confidence": "medium",
+                },
+                {
+                    "customer_message": "Because restarting your laptop and reinstalling the app already failed on Windows 11, disable IPv6 on the VPN TAP adapter and test MTU 1380.",
+                    "issue_category": "technical_error",
+                    "is_troubleshooting": True,
+                    "recommended_action": "Disable IPv6 on the VPN TAP adapter and set MTU to 1380",
+                    "reason_for_recommendation": "Regenerated without repeating confirmed failures",
+                    "confidence": "high",
+                },
+            ],
+            sdk=fresh_sdk,
+        )
+        with TestClient(app) as client:
+            sarah_h = self._login(client, "sarah.lee@example.com", "RecallDemoUser1!")
+            c1 = client.post(
+                "/api/chat/message",
+                headers=sarah_h,
+                json={
+                    "message": "My VPN keeps disconnecting on Windows 11. I already tried restarting my laptop and reinstalling the app, neither worked."
+                },
+            )
+            self.assertEqual(c1.status_code, 200)
+
+            bank_items = fresh_sdk.banks.get("customer-sarah-lee", [])
+            confirmed_failures = [
+                it for it in bank_items
+                if (it.get("metadata") or {}).get("category") == "confirmed_failure"
+            ]
+            self.assertGreaterEqual(len(confirmed_failures), 2)
+
+            # Brand new conversation, vague follow-up
+            c2 = client.post(
+                "/api/chat/message",
+                headers=sarah_h,
+                json={"message": "It is still happening. What should I try next?"},
+            )
+            self.assertEqual(c2.status_code, 200)
+            c2_data = c2.json()
+            self.assertEqual(len(state["prompts"]), 3)
+            self.assertIn("disable IPv6 on the VPN TAP adapter", c2_data["customer_message"])
+            self.assertTrue(c2_data["returning_issue_detected"])
+            self.assertIn(
+                c2_data["resolution_dna"]["recurrence"]["classification"],
+                ("UNRESOLVED_EXISTING_ISSUE", "RECURRING_ISSUE"),
+            )
 
 
 if __name__ == "__main__":

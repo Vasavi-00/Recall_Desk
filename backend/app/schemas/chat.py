@@ -55,6 +55,7 @@ class ChatMessageResponse(BaseModel):
     reflection_summary: Optional[dict[str, Any]] = None
     repeated_failure_warning: Optional[str] = None
     researched_sources: List[dict[str, Any]] = Field(default_factory=list)
+    knowledge_sources: List[dict[str, Any]] = Field(default_factory=list)
     suggested_replies: List[str] = Field(default_factory=list)
     issue_continuity: str = "new_issue"
     sentiment: str = "neutral"

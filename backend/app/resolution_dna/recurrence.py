@@ -53,6 +53,7 @@ class RecurrenceDetector:
         current_issue_id: str | None = None,
         current_conversation_id: str | None = None,
         has_prior_turns_in_conversation: bool = False,
+        is_followup: bool = False,
     ) -> RecurrenceMatch:
         prior_fps = self.dna_repo.list_fingerprints_for_customer(customer_id)
         prior_issues = {i["id"]: i for i in self.issue_repo.list_issues_for_customer(customer_id)}
@@ -74,6 +75,39 @@ class RecurrenceDetector:
                 conversation_id=iss.get("conversation_id"),
             )
             candidates.append((vfp, iss))
+
+        # Anchor vague cross-conversation follow-ups (e.g., "It is still happening. What next?")
+        # to the customer's most recent unresolved/active prior issue so Resolution DNA stays accurate.
+        if (
+            is_followup
+            and not current_fingerprint.symptoms
+            and not current_fingerprint.error_codes
+            and current_fingerprint.issue_category == "general_inquiry"
+        ):
+            filtered_candidates = [
+                (fp, iss)
+                for fp, iss in candidates
+                if not (current_issue_id and fp.issue_id == current_issue_id)
+            ]
+            unresolved_candidates = [
+                (fp, iss)
+                for fp, iss in filtered_candidates
+                if str(iss.get("status") or "open") != "resolved"
+            ]
+            anchor_pair = unresolved_candidates[0] if unresolved_candidates else (filtered_candidates[0] if filtered_candidates else None)
+            if anchor_pair:
+                anchor_fp, _ = anchor_pair
+                current_fingerprint.issue_category = anchor_fp.issue_category
+                current_fingerprint.primary_issue = anchor_fp.primary_issue
+                current_fingerprint.product_app = anchor_fp.product_app
+                current_fingerprint.symptoms = list(anchor_fp.symptoms)
+                current_fingerprint.error_codes = list(anchor_fp.error_codes)
+                current_fingerprint.trigger_condition = anchor_fp.trigger_condition
+                current_fingerprint.fingerprint_hash = anchor_fp.fingerprint_hash
+                if anchor_fp.environment:
+                    merged_env = dict(anchor_fp.environment)
+                    merged_env.update(current_fingerprint.environment or {})
+                    current_fingerprint.environment = merged_env
 
         # Check current conversation first for ongoing unresolved issue
         best_match: tuple[float, IssueFingerprint, dict[str, Any], List[str]] | None = None

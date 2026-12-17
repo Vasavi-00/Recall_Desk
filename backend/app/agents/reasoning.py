@@ -67,6 +67,9 @@ class TroubleshootingReasoner:
         force_reflection: bool = False,
     ) -> TroubleshootingPlan:
         blocked = _dedup_labels(memory_context.confirmed_failures)
+        for rep_fail in getattr(classification, "reported_failed_attempts", []) or []:
+            if rep_fail and rep_fail not in blocked:
+                blocked.append(rep_fail)
         successes = _dedup_labels(memory_context.confirmed_successes)
         temp_successes = list(successes) if issue_continuity == "relapsed_resolved_issue" else []
         attempts = _dedup_labels(memory_context.confirmed_attempts)
@@ -176,7 +179,6 @@ class TroubleshootingReasoner:
         rec_tokens = _significant_tokens(recommended_action)
         if not rec_tokens:
             return None
-
         for failed in blocked_failed_solutions:
             failed_tokens = _significant_tokens(failed)
             if not failed_tokens:
@@ -185,4 +187,95 @@ class TroubleshootingReasoner:
             coverage = len(overlap) / max(1, min(len(rec_tokens), len(failed_tokens)))
             if len(overlap) >= 2 and coverage >= 0.6:
                 return failed
+        return None
+
+    def repeats_confirmed_failure_in_response(
+        self,
+        *,
+        recommended_action: str,
+        customer_message: str,
+        blocked_failed_solutions: List[str],
+    ) -> str | None:
+        """
+        Check both recommended_action metadata and imperative/action lines in customer_message
+        to ensure confirmed failed solutions are never re-recommended in prose.
+        """
+        direct = self.repeats_confirmed_failure(
+            recommended_action=recommended_action,
+            blocked_failed_solutions=blocked_failed_solutions,
+        )
+        if direct:
+            return direct
+        if not blocked_failed_solutions or not customer_message:
+            return None
+
+        ack_markers = (
+            "already tried",
+            "already confirmed",
+            "you tried",
+            "didn't work",
+            "did not work",
+            "didn't resolve",
+            "did not resolve",
+            "didn't fix",
+            "did not fix",
+            "not resolve",
+            "not fix",
+            "not help",
+            "failed",
+            "won't ask you to repeat",
+            "will not ask you to repeat",
+            "avoid repeating",
+            "skipping",
+            "avoiding",
+            "without success",
+            "unsuccessful",
+        )
+        ack_lead_prefixes = (
+            "since ",
+            "because ",
+            "as ",
+            "given that ",
+            "after ",
+            "noted that ",
+            "while ",
+            "even though ",
+        )
+        action_cues = (
+            "try ",
+            "please ",
+            "start by ",
+            "run ",
+            "open ",
+            "reset ",
+            "clear ",
+            "reinstall ",
+            "restart ",
+            "check ",
+            "launch ",
+            "test ",
+        )
+        for segment in re.split(r"(?<=[.!?])\s+|\n+", customer_message):
+            line = segment.strip()
+            if not line:
+                continue
+            low = line.lower()
+            if any(low.startswith(pref) for pref in ack_lead_prefixes) and ", " in line:
+                lead, rest = line.split(", ", 1)
+                if any(m in lead.lower() for m in ack_markers):
+                    line = rest.strip()
+                    low = line.lower()
+            if not line or any(m in low for m in ack_markers):
+                continue
+            is_numbered_or_imperative = bool(re.match(r"^(?:\d+[\.\)]|[-*])\s+", line)) or any(
+                cue in low for cue in action_cues
+            )
+            if not is_numbered_or_imperative:
+                continue
+            matched = self.repeats_confirmed_failure(
+                recommended_action=line,
+                blocked_failed_solutions=blocked_failed_solutions,
+            )
+            if matched:
+                return matched
         return None

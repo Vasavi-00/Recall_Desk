@@ -8,7 +8,12 @@ from typing import Any
 from app.core.config import Settings, get_settings
 from app.core.exceptions import ConfigurationError, MemoryServiceError
 from app.core.logging import get_logger
-from app.memory.memory import HindsightMemoryClient, get_memory_client, resolve_bank_id
+from app.memory.memory import (
+    HindsightMemoryClient,
+    get_memory_client,
+    is_bank_not_found_error,
+    resolve_bank_id,
+)
 from app.memory.models import (
     EvidenceSource,
     MemoryCategory,
@@ -285,10 +290,19 @@ class MemoryRetrievalService:
         self._client = client or get_memory_client()
 
     @staticmethod
-    def _build_query(customer_label: str, issue_query: str) -> str:
+    def _build_query(
+        customer_label: str,
+        issue_query: str,
+        prior_context_hint: str | None = None,
+    ) -> str:
+        hint_line = (
+            f"\nRelated prior ticket context: {' '.join(prior_context_hint.split())[:280]}"
+            if prior_context_hint and prior_context_hint.strip()
+            else ""
+        )
         return (
             f"Customer: {customer_label}\n"
-            f"Current issue or inquiry: {issue_query.strip()}\n"
+            f"Current issue or inquiry: {issue_query.strip()}{hint_line}\n"
             "Retrieve relevant previous issues, customer-confirmed failed solutions, "
             "customer-confirmed successful solutions, attempted steps, unresolved issues, "
             "and customer preferences."
@@ -301,12 +315,13 @@ class MemoryRetrievalService:
         customer_name: str | None = None,
         customer_id: str | None = None,
         query: str,
+        prior_context_hint: str | None = None,
         max_tokens: int | None = None,
         tags: list[str] | None = None,
     ) -> RetrievedMemoryContext:
         resolved_bank = resolve_bank_id(bank_id=bank_id, customer_name=customer_name)
         label = customer_name or customer_id or resolved_bank
-        full_query = self._build_query(label, query)
+        full_query = self._build_query(label, query, prior_context_hint=prior_context_hint)
         token_limit = max_tokens or self._settings.hindsight_recall_max_tokens
 
         try:
@@ -326,6 +341,16 @@ class MemoryRetrievalService:
                 error_message=str(exc),
             )
         except MemoryServiceError as exc:
+            if is_bank_not_found_error(exc):
+                try:
+                    await self._client.aensure_bank(resolved_bank, display_name=customer_name or customer_id)
+                except Exception:
+                    pass
+                return RetrievedMemoryContext(
+                    bank_id=resolved_bank,
+                    customer_id=customer_id,
+                    available=True,
+                )
             logger.warning(
                 "Hindsight unavailable during retrieval",
                 extra={"extra_fields": {"bank_id": resolved_bank, "error": str(exc)}},
@@ -364,12 +389,13 @@ class MemoryRetrievalService:
         customer_name: str | None = None,
         customer_id: str | None = None,
         query: str,
+        prior_context_hint: str | None = None,
         max_tokens: int | None = None,
         tags: list[str] | None = None,
     ) -> RetrievedMemoryContext:
         resolved_bank = resolve_bank_id(bank_id=bank_id, customer_name=customer_name)
         label = customer_name or customer_id or resolved_bank
-        full_query = self._build_query(label, query)
+        full_query = self._build_query(label, query, prior_context_hint=prior_context_hint)
         token_limit = max_tokens or self._settings.hindsight_recall_max_tokens
 
         try:
@@ -389,6 +415,16 @@ class MemoryRetrievalService:
                 error_message=str(exc),
             )
         except MemoryServiceError as exc:
+            if is_bank_not_found_error(exc):
+                try:
+                    self._client.ensure_bank(resolved_bank, display_name=customer_name or customer_id)
+                except Exception:
+                    pass
+                return RetrievedMemoryContext(
+                    bank_id=resolved_bank,
+                    customer_id=customer_id,
+                    available=True,
+                )
             logger.warning(
                 "Hindsight unavailable during sync retrieval",
                 extra={"extra_fields": {"bank_id": resolved_bank, "error": str(exc)}},

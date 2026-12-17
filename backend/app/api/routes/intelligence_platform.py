@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -11,8 +10,8 @@ from pydantic import BaseModel, Field
 from app.api.deps import get_current_actor, get_database, get_hindsight_client, require_admin
 from app.core.exceptions import AuthorizationError, ValidationError
 from app.core.security import AuthenticatedActor
-from app.database.connection import DatabaseManager, utcnow_iso
-from app.database.repositories import new_id
+from app.database.connection import DatabaseManager
+from app.database.repositories import KnowledgeRepository, new_id
 from app.intelligence.collective_radar import CollectiveAndRadarService
 from app.intelligence.digital_twin import CustomerDigitalTwinService
 from app.intelligence.handoff_dna import HandoffDNAService
@@ -258,29 +257,7 @@ def list_knowledge_articles(
     _: AuthenticatedActor = Depends(get_current_actor),
     db: DatabaseManager = Depends(get_database),
 ) -> dict:
-    clauses: list[str] = []
-    params: list = []
-    if category and category != "all":
-        clauses.append("category = ?")
-        params.append(category)
-    if q and q.strip():
-        like = f"%{q.strip()}%"
-        clauses.append("(title LIKE ? OR summary LIKE ? OR symptom_keywords_json LIKE ?)")
-        params.extend([like, like, like])
-    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
-    rows = db.fetch_all(
-        f"SELECT * FROM knowledge_articles {where} ORDER BY updated_at DESC",
-        tuple(params),
-    )
-    items = []
-    for r in rows:
-        item = dict(r)
-        item["steps"] = json.loads(r.get("steps_json") or "[]")
-        item["symptom_keywords"] = json.loads(r.get("symptom_keywords_json") or "[]")
-        item.pop("steps_json", None)
-        item.pop("symptom_keywords_json", None)
-        items.append(item)
-    return {"items": items}
+    return {"items": KnowledgeRepository(db).list_articles(q=q, category=category)}
 
 
 @router.post("/knowledge")
@@ -289,30 +266,12 @@ def create_knowledge_article(
     _: AuthenticatedActor = Depends(require_admin),
     db: DatabaseManager = Depends(get_database),
 ) -> dict:
-    kb_id = new_id("kb")
-    now = utcnow_iso()
-    db.execute(
-        """
-        INSERT INTO knowledge_articles
-            (id, title, category, product_version, symptom_keywords_json, steps_json, summary, verified_count, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
-        """,
-        (
-            kb_id,
-            payload.title.strip(),
-            payload.category.strip(),
-            (payload.product_version or "All").strip(),
-            json.dumps(payload.symptom_keywords),
-            json.dumps(payload.steps),
-            payload.summary.strip(),
-            now,
-            now,
-        ),
+    return KnowledgeRepository(db).create_article(
+        article_id=new_id("kb"),
+        title=payload.title,
+        category=payload.category,
+        product_version=payload.product_version,
+        summary=payload.summary,
+        steps=payload.steps,
+        symptom_keywords=payload.symptom_keywords,
     )
-    row = db.fetch_one("SELECT * FROM knowledge_articles WHERE id = ?", (kb_id,))
-    out = dict(row or {})
-    out["steps"] = payload.steps
-    out["symptom_keywords"] = payload.symptom_keywords
-    out.pop("steps_json", None)
-    out.pop("symptom_keywords_json", None)
-    return out

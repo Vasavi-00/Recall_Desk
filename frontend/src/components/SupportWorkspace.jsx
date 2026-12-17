@@ -425,6 +425,7 @@ export function SupportWorkspace({
             memory_available: res.memory_available,
             used_reflection: res.used_reflection,
             researched_sources: res.researched_sources || [],
+            knowledge_sources: res.knowledge_sources || [],
             suggested_replies: res.suggested_replies || [],
             issue_continuity: res.issue_continuity || "new_issue",
             sentiment: res.sentiment || "neutral",
@@ -1094,7 +1095,10 @@ export function SupportWorkspace({
                                   )}
                                   {meta.execution_diagnostics && (
                                     <div style={{ marginTop: 4, paddingTop: 6, borderTop: "1px dashed var(--border)", display: "grid", gap: 3 }}>
-                                      <div><strong>Execution Diagnostics (Admin):</strong> intent={meta.execution_diagnostics.intent_detected} &middot; memory_retrieved={meta.execution_diagnostics.relevant_memories_retrieved_count} &middot; search_executed={String(meta.execution_diagnostics.external_search_executed)} &middot; latency={meta.execution_diagnostics.total_processing_time_ms}ms</div>
+                                      <div><strong>Execution Diagnostics (Admin):</strong> intent={meta.execution_diagnostics.intent_detected} &middot; memory_retrieved={meta.execution_diagnostics.relevant_memories_retrieved_count} &middot; kb_retrieved={meta.execution_diagnostics.knowledge_articles_retrieved_count ?? 0} &middot; search_executed={String(meta.execution_diagnostics.external_search_executed)} &middot; latency={meta.execution_diagnostics.total_processing_time_ms}ms</div>
+                                      {(meta.knowledge_sources || []).length > 0 && (
+                                        <div><strong>Knowledge Base Used:</strong> {meta.knowledge_sources.map((k) => k.title).join(" • ")}</div>
+                                      )}
                                       {meta.execution_diagnostics.context_summary_passed_to_groq?.verified_budget && (
                                         <div><strong>Verified Budget Passed:</strong> {meta.execution_diagnostics.context_summary_passed_to_groq.verified_budget}</div>
                                       )}

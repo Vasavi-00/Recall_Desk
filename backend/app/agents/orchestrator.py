@@ -58,6 +58,7 @@ class IntentToolRouter:
                 use_memory=False,
                 use_external_search=True,
                 search_mode="tech_reference" if is_technical else "general_reference",
+                use_knowledge_base=True,
             )
 
         # troubleshooting, followup, dissatisfaction

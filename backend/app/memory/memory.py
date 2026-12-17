@@ -18,7 +18,18 @@ logger = get_logger("memory.client")
 T = TypeVar("T")
 
 _EXISTING_BANK_PHRASES = ("already exists", "already_exist", "duplicate", "409")
-_NON_RETRYABLE_PHRASES = ("unauthorized", "forbidden", "invalid api key", "401", "403", "400", "422")
+_NON_RETRYABLE_PHRASES = (
+    "unauthorized",
+    "forbidden",
+    "invalid api key",
+    "401",
+    "403",
+    "400",
+    "404",
+    "not found",
+    "422",
+    "this event loop is already running",
+)
 
 
 def get_customer_bank_id(customer_name: str) -> str:
@@ -49,6 +60,11 @@ def resolve_bank_id(
     if customer_name and customer_name.strip():
         return get_customer_bank_id(customer_name)
     raise ValueError("Either bank_id or customer_name must be provided")
+
+
+def is_bank_not_found_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return ("not found" in msg or "404" in msg) and "bank" in msg
 
 
 def _is_existing_bank_error(exc: Exception) -> bool:

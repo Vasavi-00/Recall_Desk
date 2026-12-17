@@ -37,6 +37,19 @@ logger = get_logger("agent")
 
 _MAX_MESSAGE_LENGTH = 4000
 _TRANSIENT_LLM_MARKERS = ("timeout", "timed out", "rate limit", "429", "502", "503", "504", "connection")
+_FALLBACK_LLM_MARKERS = (
+    "429",
+    "rate_limit",
+    "rate limit",
+    "tokens per day",
+    "tpd",
+    "rpm",
+    "capacity",
+    "overloaded",
+    "decommissioned",
+    "empty completion",
+    "empty stream",
+)
 _META_OPEN_TAG = "<recalldesk_meta>"
 _META_CLOSE_TAG = "</recalldesk_meta>"
 
@@ -72,6 +85,7 @@ class AgentResponse(BaseModel):
     retrieved_context: Optional[RetrievedMemoryContext] = None
     repeated_failure_warning: Optional[str] = None
     researched_sources: List[dict[str, Any]] = Field(default_factory=list)
+    knowledge_sources: List[dict[str, Any]] = Field(default_factory=list)
     suggested_replies: List[str] = Field(default_factory=list)
     issue_continuity: str = "new_issue"
     sentiment: str = "neutral"
@@ -231,6 +245,11 @@ def _is_transient_llm_error(exc: Exception) -> bool:
     return any(marker in msg for marker in _TRANSIENT_LLM_MARKERS)
 
 
+def _should_fallback_model(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(marker in msg for marker in _FALLBACK_LLM_MARKERS)
+
+
 _MERMAID_BLOCK_RE = re.compile(r"```mermaid\s*[\s\S]*?```", re.IGNORECASE)
 _UNEXECUTED_CLAIM_PATTERNS = [
     (
@@ -354,10 +373,61 @@ class SupportAgent:
     def _build_correction_prompt(repeated_match: str) -> str:
         return (
             f"CORRECTION REQUIRED: Your draft recommended '{repeated_match}', which the customer "
-            "already confirmed FAILED. Generate a DIFFERENT next troubleshooting step or ask a "
-            "targeted diagnostic question. Do NOT repeat any confirmed failed solution. "
-            "Return the corrected JSON object."
+            "already confirmed FAILED. Generate a DIFFERENT, concrete next troubleshooting step or ask a "
+            "single targeted diagnostic question. Do NOT repeat any confirmed failed solution anywhere in your prose or metadata. "
+            "Write your corrected Markdown response followed by <recalldesk_meta>{...}</recalldesk_meta>."
         )
+
+    def _model_candidates(self) -> list[str]:
+        models = [self._settings.groq_model]
+        fb = (self._settings.groq_fallback_model or "").strip()
+        if fb and fb not in models:
+            models.append(fb)
+        return models
+
+    @staticmethod
+    def _format_knowledge_base_context(
+        knowledge_articles: list[dict[str, Any]] | None,
+        *,
+        use_knowledge_base: bool,
+    ) -> str | None:
+        if knowledge_articles:
+            blocks: list[str] = []
+            for idx, art in enumerate(knowledge_articles, start=1):
+                steps = art.get("steps") or []
+                steps_text = (
+                    "\n".join(f"   {i}. {st}" for i, st in enumerate(steps, start=1))
+                    if steps
+                    else "   (No step list)"
+                )
+                kw_note = (
+                    f" | matched={', '.join(art.get('matched_keywords') or [])}"
+                    if art.get("matched_keywords")
+                    else ""
+                )
+                blocks.append(
+                    f"{idx}. [KB #{art.get('id')} | category={art.get('category')} | "
+                    f"version={art.get('product_version') or 'All'} | score={art.get('match_score', 0)}{kw_note}]\n"
+                    f"   Title: {art.get('title')}\n"
+                    f"   Summary: {art.get('summary')}\n"
+                    f"   Documented Steps:\n{steps_text}"
+                )
+            return "\n\n".join(blocks)
+        if use_knowledge_base and knowledge_articles is not None:
+            return "No matching internal Knowledge Base playbooks or FAQs found for this query."
+        return None
+
+    @staticmethod
+    def _build_prior_context_hint(
+        previous_chats_context: str | None,
+        classification: Any,
+        followup: FollowUpResolution,
+    ) -> str | None:
+        if not previous_chats_context:
+            return None
+        if classification.category == IssueCategory.GENERAL_INQUIRY or followup.is_followup or classification.intent in {"followup", "ticket_status", "memory_recall"}:
+            return previous_chats_context
+        return None
 
     def _build_messages(
         self,
@@ -380,11 +450,17 @@ class SupportAgent:
         verified_facts_block: str | None = None,
         followup_context_note: str | None = None,
         system_or_ticket_snapshot: str | None = None,
+        knowledge_articles: list[dict[str, Any]] | None = None,
+        use_knowledge_base: bool = False,
     ) -> list[dict[str, str]]:
         env_text = (
             ", ".join(f"{k}: {v}" for k, v in merged_environment.items())
             if merged_environment
             else None
+        )
+        kb_context_text = self._format_knowledge_base_context(
+            knowledge_articles,
+            use_knowledge_base=use_knowledge_base,
         )
         user_prompt = build_user_prompt(
             customer_label=customer_label,
@@ -417,6 +493,7 @@ class SupportAgent:
             verified_facts_block=verified_facts_block,
             followup_context_note=followup_context_note,
             system_or_ticket_snapshot=system_or_ticket_snapshot,
+            knowledge_base_context=kb_context_text,
         )
         return [
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -482,8 +559,10 @@ class SupportAgent:
         merged_environment: dict[str, str] | None = None,
         returning_issue_detected: bool = False,
         research_bundle: ResearchBundle | None = None,
+        knowledge_articles: list[dict[str, Any]] | None = None,
         resolution_dna_summary: dict[str, Any] | None = None,
         execution_diagnostics: dict[str, Any] | None = None,
+        used_model: str | None = None,
     ) -> AgentResponse:
         sources = [
             {
@@ -494,6 +573,18 @@ class SupportAgent:
                 "resource_type": r.resource_type,
             }
             for r in (research_bundle.resources if research_bundle else [])
+        ]
+        kb_sources = [
+            {
+                "id": a.get("id"),
+                "title": a.get("title"),
+                "category": a.get("category"),
+                "product_version": a.get("product_version"),
+                "summary": a.get("summary"),
+                "match_score": a.get("match_score"),
+                "matched_keywords": a.get("matched_keywords") or [],
+            }
+            for a in (knowledge_articles or [])
         ]
         final_frustration = self._merge_frustration(plan.frustration_level, parsed.get("frustration_level", ""))
         final_sentiment = parsed.get("sentiment") or plan.sentiment
@@ -529,6 +620,7 @@ class SupportAgent:
             retrieved_context=memory_context,
             repeated_failure_warning=repeated_warning,
             researched_sources=sources,
+            knowledge_sources=kb_sources,
             suggested_replies=parsed["suggested_replies"],
             issue_continuity=plan.issue_continuity,
             sentiment=final_sentiment,
@@ -539,7 +631,7 @@ class SupportAgent:
             detected_commitments=parsed.get("detected_commitments", []),
             resolution_dna_summary=resolution_dna_summary,
             execution_diagnostics=execution_diagnostics,
-            model=self._settings.groq_model,
+            model=used_model or self._settings.groq_model,
             token_usage=usage,
         )
 
@@ -578,7 +670,9 @@ class SupportAgent:
         validated_memories: ValidatedMemoryBundle,
         followup: FollowUpResolution,
         research_bundle: ResearchBundle,
+        knowledge_articles: list[dict[str, Any]] | None = None,
         usage: TokenUsage,
+        used_model: str | None = None,
         regen_count: int,
         validation_issues: List[str],
         memory_stored: bool,
@@ -593,7 +687,19 @@ class SupportAgent:
             "memory_sources": validated_memories.memory_sources,
             "filtered_cross_customer_count": validated_memories.filtered_cross_customer_count,
             "excluded_outdated_count": validated_memories.excluded_outdated_count,
-            "knowledge_retrieval_attempted": route_plan.use_knowledge_base,
+            "knowledge_retrieval_attempted": bool(route_plan.use_knowledge_base and knowledge_articles is not None),
+            "knowledge_articles_retrieved_count": len(knowledge_articles or []),
+            "knowledge_sources": [
+                {
+                    "id": a.get("id"),
+                    "title": a.get("title"),
+                    "category": a.get("category"),
+                    "product_version": a.get("product_version"),
+                    "match_score": a.get("match_score"),
+                    "matched_keywords": a.get("matched_keywords") or [],
+                }
+                for a in (knowledge_articles or [])
+            ],
             "external_search_executed": bool(research_bundle.external_attempted),
             "search_sources": [
                 {
@@ -614,7 +720,7 @@ class SupportAgent:
                 "used_system_health": route_plan.use_system_health,
             },
             "model_response_generated": {
-                "model": self._settings.groq_model,
+                "model": used_model or self._settings.groq_model,
                 "token_usage": usage.model_dump(),
                 "corrective_regenerations": regen_count,
                 "validation_issues": validation_issues,
@@ -624,64 +730,108 @@ class SupportAgent:
             "errors": errors,
         }
 
-    async def _acall_groq_with_retry(self, messages: list[dict[str, str]]) -> tuple[str, TokenUsage]:
+    async def _acall_groq_with_retry(self, messages: list[dict[str, str]]) -> tuple[str, TokenUsage, str]:
         client = self._get_async_groq()
         max_attempts = max(1, self._settings.groq_max_retries + 1)
         last_exc: Exception | None = None
+        candidates = self._model_candidates()
 
-        for attempt in range(1, max_attempts + 1):
-            try:
-                response = await asyncio.wait_for(
-                    client.chat.completions.create(
-                        model=self._settings.groq_model,
-                        messages=messages,
-                        temperature=self._settings.groq_temperature,
-                        max_tokens=self._settings.groq_max_tokens,
-                    ),
-                    timeout=self._settings.groq_timeout_seconds,
-                )
-                content = response.choices[0].message.content if response.choices else None
-                if not content or not content.strip():
-                    raise LLMServiceError("Groq returned an empty completion")
-                return content, self._extract_usage(response)
-            except asyncio.TimeoutError as exc:
-                last_exc = exc
-                if attempt == max_attempts:
-                    raise LLMTimeoutError("The AI model timed out while generating a response") from exc
-            except LLMServiceError:
-                raise
-            except Exception as exc:
-                last_exc = exc
-                if not _is_transient_llm_error(exc) or attempt == max_attempts:
-                    break
-            await asyncio.sleep(min(2.0, 0.5 * (2 ** (attempt - 1))))
+        for model_idx, model_name in enumerate(candidates):
+            has_fallback = model_idx < len(candidates) - 1
+            for attempt in range(1, max_attempts + 1):
+                try:
+                    response = await asyncio.wait_for(
+                        client.chat.completions.create(
+                            model=model_name,
+                            messages=messages,
+                            temperature=self._settings.groq_temperature,
+                            max_tokens=self._settings.groq_max_tokens,
+                        ),
+                        timeout=self._settings.groq_timeout_seconds,
+                    )
+                    content = response.choices[0].message.content if response.choices else None
+                    if not content or not content.strip():
+                        raise LLMServiceError("Groq returned an empty completion")
+                    return content, self._extract_usage(response), model_name
+                except asyncio.TimeoutError as exc:
+                    last_exc = exc
+                    if attempt == max_attempts:
+                        raise LLMTimeoutError("The AI model timed out while generating a response") from exc
+                except LLMServiceError as exc:
+                    last_exc = exc
+                    if has_fallback and _should_fallback_model(exc):
+                        logger.warning(
+                            "Primary Groq model returned empty completion; falling back",
+                            extra={"extra_fields": {"failed_model": model_name, "fallback_model": candidates[model_idx + 1]}},
+                        )
+                        break
+                    raise
+                except Exception as exc:
+                    last_exc = exc
+                    if has_fallback and _should_fallback_model(exc):
+                        logger.warning(
+                            "Primary Groq model hit rate/capacity limit; falling back",
+                            extra={"extra_fields": {"failed_model": model_name, "fallback_model": candidates[model_idx + 1], "error": redact_secrets(str(exc))}},
+                        )
+                        break
+                    if not _is_transient_llm_error(exc) or attempt == max_attempts:
+                        break
+                await asyncio.sleep(min(2.0, 0.5 * (2 ** (attempt - 1))))
+            else:
+                continue
+            if has_fallback and last_exc and _should_fallback_model(last_exc):
+                continue
+            break
 
         if isinstance(last_exc, asyncio.TimeoutError) or "timeout" in str(last_exc).lower():
             raise LLMTimeoutError("The AI model timed out while generating a response") from last_exc
         raise LLMServiceError(f"Groq generation failed: {redact_secrets(str(last_exc))}") from last_exc
 
-    def _call_groq_with_retry_sync(self, messages: list[dict[str, str]]) -> tuple[str, TokenUsage]:
+    def _call_groq_with_retry_sync(self, messages: list[dict[str, str]]) -> tuple[str, TokenUsage, str]:
         client = self._get_sync_groq()
         max_attempts = max(1, self._settings.groq_max_retries + 1)
         last_exc: Exception | None = None
+        candidates = self._model_candidates()
 
-        for attempt in range(1, max_attempts + 1):
-            try:
-                response = client.chat.completions.create(
-                    model=self._settings.groq_model,
-                    messages=messages,
-                    temperature=self._settings.groq_temperature,
-                    max_tokens=self._settings.groq_max_tokens,
-                )
-                content = response.choices[0].message.content if response.choices else None
-                if not content or not content.strip():
-                    raise LLMServiceError("Groq returned an empty completion")
-                return content, self._extract_usage(response)
-            except Exception as exc:
-                last_exc = exc
-                if not _is_transient_llm_error(exc) or attempt == max_attempts:
-                    break
-            time.sleep(min(2.0, 0.5 * (2 ** (attempt - 1))))
+        for model_idx, model_name in enumerate(candidates):
+            has_fallback = model_idx < len(candidates) - 1
+            for attempt in range(1, max_attempts + 1):
+                try:
+                    response = client.chat.completions.create(
+                        model=model_name,
+                        messages=messages,
+                        temperature=self._settings.groq_temperature,
+                        max_tokens=self._settings.groq_max_tokens,
+                    )
+                    content = response.choices[0].message.content if response.choices else None
+                    if not content or not content.strip():
+                        raise LLMServiceError("Groq returned an empty completion")
+                    return content, self._extract_usage(response), model_name
+                except LLMServiceError as exc:
+                    last_exc = exc
+                    if has_fallback and _should_fallback_model(exc):
+                        logger.warning(
+                            "Primary Groq model returned empty completion (sync); falling back",
+                            extra={"extra_fields": {"failed_model": model_name, "fallback_model": candidates[model_idx + 1]}},
+                        )
+                        break
+                    raise
+                except Exception as exc:
+                    last_exc = exc
+                    if has_fallback and _should_fallback_model(exc):
+                        logger.warning(
+                            "Primary Groq model hit rate/capacity limit (sync); falling back",
+                            extra={"extra_fields": {"failed_model": model_name, "fallback_model": candidates[model_idx + 1], "error": redact_secrets(str(exc))}},
+                        )
+                        break
+                    if not _is_transient_llm_error(exc) or attempt == max_attempts:
+                        break
+                time.sleep(min(2.0, 0.5 * (2 ** (attempt - 1))))
+            else:
+                continue
+            if has_fallback and last_exc and _should_fallback_model(last_exc):
+                continue
+            break
 
         if "timeout" in str(last_exc).lower():
             raise LLMTimeoutError("The AI model timed out while generating a response") from last_exc
@@ -699,6 +849,7 @@ class SupportAgent:
         parsed: dict[str, Any],
         prior_environment: dict[str, str] | None = None,
         explicit_customer_facts: dict[str, str] | None = None,
+        reported_failed_attempts: list[str] | None = None,
     ) -> list[dict[str, Any]]:
         """Build deduplicated, provenance-aware memory payloads for async and sync retention."""
         items: list[dict[str, Any]] = [
@@ -810,6 +961,35 @@ class SupportAgent:
                     "explicitly_stated": True,
                 }
             )
+        for failed_step in (reported_failed_attempts or []):
+            if not failed_step:
+                continue
+            items.append(
+                {
+                    "content": self._retention.format_feedback_memory(
+                        customer_label=customer_label,
+                        customer_id=customer_id,
+                        conversation_id=conversation_id,
+                        issue_id=issue_id,
+                        recommendation_id=None,
+                        issue=cleaned_message[:200],
+                        solution=failed_step,
+                        outcome_status=OutcomeStatus.FAILED,
+                        customer_statement=cleaned_message[:300],
+                        timestamp=self._retention._now_iso(),
+                    ),
+                    "category": MemoryCategory.CONFIRMED_FAILURE,
+                    "outcome_status": OutcomeStatus.FAILED,
+                    "evidence_source": EvidenceSource.CUSTOMER_STATEMENT,
+                    "issue_id": issue_id,
+                    "conversation_id": conversation_id,
+                    "source_message_id": source_message_id,
+                    "issue_category": parsed["issue_category"],
+                    "verification_status": "confirmed_feedback",
+                    "evidence_quality": "high",
+                    "explicitly_stated": True,
+                }
+            )
         return items
 
     async def _aretain_interaction(
@@ -826,6 +1006,7 @@ class SupportAgent:
         parsed: dict[str, Any],
         prior_environment: dict[str, str] | None = None,
         explicit_customer_facts: dict[str, str] | None = None,
+        reported_failed_attempts: list[str] | None = None,
     ) -> bool:
         try:
             items = self._prepare_retention_items(
@@ -838,6 +1019,7 @@ class SupportAgent:
                 parsed=parsed,
                 prior_environment=prior_environment,
                 explicit_customer_facts=explicit_customer_facts,
+                reported_failed_attempts=reported_failed_attempts,
             )
             for item in items:
                 await self._retention.aretain_memory(
@@ -868,6 +1050,7 @@ class SupportAgent:
         parsed: dict[str, Any],
         prior_environment: dict[str, str] | None = None,
         explicit_customer_facts: dict[str, str] | None = None,
+        reported_failed_attempts: list[str] | None = None,
     ) -> bool:
         try:
             items = self._prepare_retention_items(
@@ -880,6 +1063,7 @@ class SupportAgent:
                 parsed=parsed,
                 prior_environment=prior_environment,
                 explicit_customer_facts=explicit_customer_facts,
+                reported_failed_attempts=reported_failed_attempts,
             )
             for item in items:
                 self._retention.retain_memory_sync(
@@ -917,6 +1101,7 @@ class SupportAgent:
         effort_context: str | None = None,
         truth_records: list[dict[str, Any]] | None = None,
         system_or_ticket_snapshot: str | None = None,
+        knowledge_articles: list[dict[str, Any]] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         t0 = time.perf_counter()
         diag_errors: list[str] = []
@@ -929,6 +1114,7 @@ class SupportAgent:
             conversation_history_text=conversation_history_text,
             previous_chats_context=previous_chats_context,
         )
+        prior_hint = self._build_prior_context_hint(previous_chats_context, classification, followup)
 
         yield {"type": "status", "stage": "thinking", "message": "Checking verified memory & context..."}
 
@@ -939,6 +1125,7 @@ class SupportAgent:
                     customer_name=customer_name,
                     customer_id=customer_id,
                     query=cleaned_message,
+                    prior_context_hint=prior_hint,
                 ),
                 self._researcher.aresearch(
                     message=cleaned_message,
@@ -953,6 +1140,7 @@ class SupportAgent:
                 customer_name=customer_name,
                 customer_id=customer_id,
                 query=cleaned_message,
+                prior_context_hint=prior_hint,
             )
             research_bundle = ResearchBundle(query="", resources=[], external_attempted=False)
         elif route_plan.use_external_search:
@@ -1028,6 +1216,8 @@ class SupportAgent:
             verified_facts_block=validated_memories.to_prompt_block(),
             followup_context_note=followup.context_note,
             system_or_ticket_snapshot=system_or_ticket_snapshot,
+            knowledge_articles=knowledge_articles,
+            use_knowledge_base=route_plan.use_knowledge_base,
         )
 
         yield {"type": "status", "stage": "streaming", "message": "Writing response..."}
@@ -1038,48 +1228,67 @@ class SupportAgent:
         meta_started = False
         usage = TokenUsage()
         guard_len = len(_META_OPEN_TAG)
+        candidates = self._model_candidates()
+        used_model = candidates[0]
 
-        try:
-            stream = await asyncio.wait_for(
-                client.chat.completions.create(
-                    model=self._settings.groq_model,
-                    messages=messages,
-                    temperature=self._settings.groq_temperature,
-                    max_tokens=self._settings.groq_max_tokens,
-                    stream=True,
-                ),
-                timeout=self._settings.groq_timeout_seconds,
-            )
-            async for chunk in stream:
-                if getattr(chunk, "usage", None):
-                    usage = self._extract_usage(chunk)
-                choices = getattr(chunk, "choices", None) or []
-                delta = getattr(choices[0], "delta", None) if choices else None
-                piece = getattr(delta, "content", None) if delta else None
-                if not piece:
-                    continue
-                raw_parts.append(piece)
-                if meta_started:
-                    continue
-                full_so_far = "".join(raw_parts)
-                tag_idx = full_so_far.lower().find(_META_OPEN_TAG)
-                if tag_idx != -1:
-                    meta_started = True
-                    safe_end = tag_idx
-                    if safe_end > emitted_len:
-                        yield {"type": "delta", "text": redact_secrets(full_so_far[emitted_len:safe_end])}
-                        emitted_len = safe_end
-                else:
-                    safe_end = max(emitted_len, len(full_so_far) - guard_len)
-                    if safe_end > emitted_len:
-                        yield {"type": "delta", "text": redact_secrets(full_so_far[emitted_len:safe_end])}
-                        emitted_len = safe_end
-        except asyncio.TimeoutError as exc:
-            raise LLMTimeoutError("The AI model timed out while generating a response") from exc
-        except Exception as exc:
-            if "timeout" in str(exc).lower():
+        for model_idx, model_name in enumerate(candidates):
+            has_fallback = model_idx < len(candidates) - 1
+            raw_parts = []
+            emitted_len = 0
+            meta_started = False
+            try:
+                stream = await asyncio.wait_for(
+                    client.chat.completions.create(
+                        model=model_name,
+                        messages=messages,
+                        temperature=self._settings.groq_temperature,
+                        max_tokens=self._settings.groq_max_tokens,
+                        stream=True,
+                    ),
+                    timeout=self._settings.groq_timeout_seconds,
+                )
+                async for chunk in stream:
+                    if getattr(chunk, "usage", None):
+                        usage = self._extract_usage(chunk)
+                    choices = getattr(chunk, "choices", None) or []
+                    delta = getattr(choices[0], "delta", None) if choices else None
+                    piece = getattr(delta, "content", None) if delta else None
+                    if not piece:
+                        continue
+                    raw_parts.append(piece)
+                    if meta_started:
+                        continue
+                    full_so_far = "".join(raw_parts)
+                    tag_idx = full_so_far.lower().find(_META_OPEN_TAG)
+                    if tag_idx != -1:
+                        meta_started = True
+                        safe_end = tag_idx
+                        if safe_end > emitted_len:
+                            yield {"type": "delta", "text": redact_secrets(full_so_far[emitted_len:safe_end])}
+                            emitted_len = safe_end
+                    else:
+                        safe_end = max(emitted_len, len(full_so_far) - guard_len)
+                        if safe_end > emitted_len:
+                            yield {"type": "delta", "text": redact_secrets(full_so_far[emitted_len:safe_end])}
+                            emitted_len = safe_end
+                if not "".join(raw_parts).strip():
+                    raise LLMServiceError("Groq returned an empty stream")
+                used_model = model_name
+                break
+            except asyncio.TimeoutError as exc:
                 raise LLMTimeoutError("The AI model timed out while generating a response") from exc
-            raise LLMServiceError(f"Groq streaming failed: {redact_secrets(str(exc))}") from exc
+            except Exception as exc:
+                if "timeout" in str(exc).lower():
+                    raise LLMTimeoutError("The AI model timed out while generating a response") from exc
+                if has_fallback and emitted_len == 0 and _should_fallback_model(exc):
+                    logger.warning(
+                        "Primary Groq streaming model failed before output; falling back",
+                        extra={"extra_fields": {"failed_model": model_name, "fallback_model": candidates[model_idx + 1], "error": redact_secrets(str(exc))}},
+                    )
+                    continue
+                if isinstance(exc, LLMServiceError):
+                    raise
+                raise LLMServiceError(f"Groq streaming failed: {redact_secrets(str(exc))}") from exc
 
         raw_output = "".join(raw_parts)
         if not raw_output.strip():
@@ -1100,8 +1309,9 @@ class SupportAgent:
             yield {"type": "replace", "text": sanitized_msg}
 
         regen_count = 0
-        repeated_match = self._reasoner.repeats_confirmed_failure(
+        repeated_match = self._reasoner.repeats_confirmed_failure_in_response(
             recommended_action=parsed["recommended_action"],
+            customer_message=parsed["customer_message"],
             blocked_failed_solutions=plan.blocked_failed_solutions,
         )
         val_res = self._validator.validate_response(
@@ -1124,7 +1334,7 @@ class SupportAgent:
                 {"role": "user", "content": corr_instr},
             ]
             try:
-                retry_output, retry_usage = await self._acall_groq_with_retry(correction_messages)
+                retry_output, retry_usage, used_model = await self._acall_groq_with_retry(correction_messages)
                 regen_count += 1
                 usage = self._sum_usage(usage, retry_usage)
                 parsed = _parse_structured_llm_output(retry_output, classification.category.value)
@@ -1142,8 +1352,9 @@ class SupportAgent:
                 parsed["customer_message"] = val_after.cleaned_text
                 val_res = val_after
                 yield {"type": "replace", "text": parsed["customer_message"]}
-                repeated_match = self._reasoner.repeats_confirmed_failure(
+                repeated_match = self._reasoner.repeats_confirmed_failure_in_response(
                     recommended_action=parsed["recommended_action"],
+                    customer_message=parsed["customer_message"],
                     blocked_failed_solutions=plan.blocked_failed_solutions,
                 )
             except Exception as exc:
@@ -1180,6 +1391,7 @@ class SupportAgent:
                 parsed=parsed,
                 prior_environment=stored_environment,
                 explicit_customer_facts=classification.explicit_customer_facts,
+                reported_failed_attempts=classification.reported_failed_attempts,
             )
 
         exec_diag = self._build_execution_diagnostics(
@@ -1191,7 +1403,9 @@ class SupportAgent:
             validated_memories=validated_memories,
             followup=followup,
             research_bundle=research_bundle,
+            knowledge_articles=knowledge_articles,
             usage=usage,
+            used_model=used_model,
             regen_count=regen_count,
             validation_issues=val_res.issues_detected,
             memory_stored=memory_stored,
@@ -1210,9 +1424,11 @@ class SupportAgent:
                 memory_stored=memory_stored,
                 repeated_warning=repeated_warning,
                 usage=usage,
+                used_model=used_model,
                 merged_environment=merged_env,
                 returning_issue_detected=returning_issue_detected,
                 research_bundle=research_bundle,
+                knowledge_articles=knowledge_articles,
                 resolution_dna_summary=dna_summary,
                 execution_diagnostics=exec_diag,
             ),
@@ -1239,6 +1455,7 @@ class SupportAgent:
         effort_context: str | None = None,
         truth_records: list[dict[str, Any]] | None = None,
         system_or_ticket_snapshot: str | None = None,
+        knowledge_articles: list[dict[str, Any]] | None = None,
     ) -> AgentResponse:
         t0 = time.perf_counter()
         diag_errors: list[str] = []
@@ -1251,6 +1468,7 @@ class SupportAgent:
             conversation_history_text=conversation_history_text,
             previous_chats_context=previous_chats_context,
         )
+        prior_hint = self._build_prior_context_hint(previous_chats_context, classification, followup)
 
         if route_plan.use_memory and route_plan.use_external_search:
             memory_context, research_bundle = await asyncio.gather(
@@ -1259,6 +1477,7 @@ class SupportAgent:
                     customer_name=customer_name,
                     customer_id=customer_id,
                     query=cleaned_message,
+                    prior_context_hint=prior_hint,
                 ),
                 self._researcher.aresearch(
                     message=cleaned_message,
@@ -1273,6 +1492,7 @@ class SupportAgent:
                 customer_name=customer_name,
                 customer_id=customer_id,
                 query=cleaned_message,
+                prior_context_hint=prior_hint,
             )
             research_bundle = ResearchBundle(query="", resources=[], external_attempted=False)
         elif route_plan.use_external_search:
@@ -1348,16 +1568,19 @@ class SupportAgent:
             verified_facts_block=validated_memories.to_prompt_block(),
             followup_context_note=followup.context_note,
             system_or_ticket_snapshot=system_or_ticket_snapshot,
+            knowledge_articles=knowledge_articles,
+            use_knowledge_base=route_plan.use_knowledge_base,
         )
-        raw_output, usage = await self._acall_groq_with_retry(messages)
+        raw_output, usage, used_model = await self._acall_groq_with_retry(messages)
         parsed = _parse_structured_llm_output(raw_output, classification.category.value)
         parsed["customer_message"] = _sanitize_customer_message(
             parsed["customer_message"], wants_diagram=classification.wants_diagram
         )
 
         regen_count = 0
-        repeated_match = self._reasoner.repeats_confirmed_failure(
+        repeated_match = self._reasoner.repeats_confirmed_failure_in_response(
             recommended_action=parsed["recommended_action"],
+            customer_message=parsed["customer_message"],
             blocked_failed_solutions=plan.blocked_failed_solutions,
         )
         val_res = self._validator.validate_response(
@@ -1380,7 +1603,7 @@ class SupportAgent:
                 {"role": "user", "content": corr_instr},
             ]
             try:
-                retry_output, retry_usage = await self._acall_groq_with_retry(correction_messages)
+                retry_output, retry_usage, used_model = await self._acall_groq_with_retry(correction_messages)
                 regen_count += 1
                 usage = self._sum_usage(usage, retry_usage)
                 parsed = _parse_structured_llm_output(retry_output, classification.category.value)
@@ -1396,8 +1619,9 @@ class SupportAgent:
                     research_bundle=research_bundle,
                 )
                 parsed["customer_message"] = val_res.cleaned_text
-                repeated_match = self._reasoner.repeats_confirmed_failure(
+                repeated_match = self._reasoner.repeats_confirmed_failure_in_response(
                     recommended_action=parsed["recommended_action"],
+                    customer_message=parsed["customer_message"],
                     blocked_failed_solutions=plan.blocked_failed_solutions,
                 )
             except Exception as exc:
@@ -1431,6 +1655,7 @@ class SupportAgent:
                 parsed=parsed,
                 prior_environment=stored_environment,
                 explicit_customer_facts=classification.explicit_customer_facts,
+                reported_failed_attempts=classification.reported_failed_attempts,
             )
 
         exec_diag = self._build_execution_diagnostics(
@@ -1442,7 +1667,9 @@ class SupportAgent:
             validated_memories=validated_memories,
             followup=followup,
             research_bundle=research_bundle,
+            knowledge_articles=knowledge_articles,
             usage=usage,
+            used_model=used_model,
             regen_count=regen_count,
             validation_issues=val_res.issues_detected,
             memory_stored=memory_stored,
@@ -1459,9 +1686,11 @@ class SupportAgent:
             memory_stored=memory_stored,
             repeated_warning=repeated_warning,
             usage=usage,
+            used_model=used_model,
             merged_environment=merged_env,
             returning_issue_detected=returning_issue_detected,
             research_bundle=research_bundle,
+            knowledge_articles=knowledge_articles,
             resolution_dna_summary=dna_summary,
             execution_diagnostics=exec_diag,
         )
@@ -1487,6 +1716,7 @@ class SupportAgent:
         effort_context: str | None = None,
         truth_records: list[dict[str, Any]] | None = None,
         system_or_ticket_snapshot: str | None = None,
+        knowledge_articles: list[dict[str, Any]] | None = None,
     ) -> AgentResponse:
         t0 = time.perf_counter()
         diag_errors: list[str] = []
@@ -1499,6 +1729,7 @@ class SupportAgent:
             conversation_history_text=conversation_history_text,
             previous_chats_context=previous_chats_context,
         )
+        prior_hint = self._build_prior_context_hint(previous_chats_context, classification, followup)
 
         if route_plan.use_memory:
             memory_context = self._retrieval.retrieve_context_sync(
@@ -1506,6 +1737,7 @@ class SupportAgent:
                 customer_name=customer_name,
                 customer_id=customer_id,
                 query=cleaned_message,
+                prior_context_hint=prior_hint,
             )
         else:
             memory_context = RetrievedMemoryContext(bank_id=resolved_bank, customer_id=customer_id, available=True)
@@ -1580,16 +1812,19 @@ class SupportAgent:
             verified_facts_block=validated_memories.to_prompt_block(),
             followup_context_note=followup.context_note,
             system_or_ticket_snapshot=system_or_ticket_snapshot,
+            knowledge_articles=knowledge_articles,
+            use_knowledge_base=route_plan.use_knowledge_base,
         )
-        raw_output, usage = self._call_groq_with_retry_sync(messages)
+        raw_output, usage, used_model = self._call_groq_with_retry_sync(messages)
         parsed = _parse_structured_llm_output(raw_output, classification.category.value)
         parsed["customer_message"] = _sanitize_customer_message(
             parsed["customer_message"], wants_diagram=classification.wants_diagram
         )
 
         regen_count = 0
-        repeated_match = self._reasoner.repeats_confirmed_failure(
+        repeated_match = self._reasoner.repeats_confirmed_failure_in_response(
             recommended_action=parsed["recommended_action"],
+            customer_message=parsed["customer_message"],
             blocked_failed_solutions=plan.blocked_failed_solutions,
         )
         val_res = self._validator.validate_response(
@@ -1612,7 +1847,7 @@ class SupportAgent:
                 {"role": "user", "content": corr_instr},
             ]
             try:
-                retry_output, retry_usage = self._call_groq_with_retry_sync(correction_messages)
+                retry_output, retry_usage, used_model = self._call_groq_with_retry_sync(correction_messages)
                 regen_count += 1
                 usage = self._sum_usage(usage, retry_usage)
                 parsed = _parse_structured_llm_output(retry_output, classification.category.value)
@@ -1628,8 +1863,9 @@ class SupportAgent:
                     research_bundle=research_bundle,
                 )
                 parsed["customer_message"] = val_res.cleaned_text
-                repeated_match = self._reasoner.repeats_confirmed_failure(
+                repeated_match = self._reasoner.repeats_confirmed_failure_in_response(
                     recommended_action=parsed["recommended_action"],
+                    customer_message=parsed["customer_message"],
                     blocked_failed_solutions=plan.blocked_failed_solutions,
                 )
             except Exception as exc:
@@ -1663,6 +1899,7 @@ class SupportAgent:
                 parsed=parsed,
                 prior_environment=stored_environment,
                 explicit_customer_facts=classification.explicit_customer_facts,
+                reported_failed_attempts=classification.reported_failed_attempts,
             )
 
         exec_diag = self._build_execution_diagnostics(
@@ -1674,7 +1911,9 @@ class SupportAgent:
             validated_memories=validated_memories,
             followup=followup,
             research_bundle=research_bundle,
+            knowledge_articles=knowledge_articles,
             usage=usage,
+            used_model=used_model,
             regen_count=regen_count,
             validation_issues=val_res.issues_detected,
             memory_stored=memory_stored,
@@ -1691,9 +1930,11 @@ class SupportAgent:
             memory_stored=memory_stored,
             repeated_warning=repeated_warning,
             usage=usage,
+            used_model=used_model,
             merged_environment=merged_env,
             returning_issue_detected=returning_issue_detected,
             research_bundle=research_bundle,
+            knowledge_articles=knowledge_articles,
             resolution_dna_summary=dna_summary,
             execution_diagnostics=exec_diag,
         )

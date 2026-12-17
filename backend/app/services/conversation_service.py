@@ -16,6 +16,7 @@ from app.database.repositories import (
     ConversationRepository,
     CustomerRepository,
     IssueAndFeedbackRepository,
+    KnowledgeRepository,
     new_id,
 )
 from app.intelligence.effort_shield import EffortAndFrustrationEngine
@@ -41,6 +42,7 @@ class ConversationService:
         self.conversations = ConversationRepository(db)
         self.customers = CustomerRepository(db)
         self.issues = IssueAndFeedbackRepository(db)
+        self.knowledge = KnowledgeRepository(db)
         self.audit = AuditRepository(db)
         self.dna_manager = ResolutionDNAManager(db, memory_client=self.agent._memory_client)
         self.effort_engine = EffortAndFrustrationEngine(db)
@@ -160,7 +162,7 @@ class ConversationService:
         prefs["frustration_updated_at"] = utcnow_iso()
         self.customers.update_preferences(customer_id=customer_id, preferences=prefs)
 
-    def _prepare_turn(
+    def _prepare_turn_base(
         self,
         actor: AuthenticatedActor,
         payload: ChatMessageRequest,
@@ -262,49 +264,23 @@ class ConversationService:
             snapshot_parts.append(f"SYSTEM STATUS SNAPSHOT: database_available={db_ok}")
         system_or_ticket_snapshot = "\n".join(snapshot_parts) if snapshot_parts else None
 
+        is_tech = classification.category.value in {"authentication", "technical_error", "payment"}
+        route_plan = self.agent._router.route(intent=classification.intent, is_technical=is_tech)
+        knowledge_articles: list[dict[str, Any]] | None = None
+        if route_plan.use_knowledge_base:
+            knowledge_articles = self.knowledge.retrieve_relevant(
+                message_text,
+                issue_category=classification.category.value,
+                prior_context_text=previous_chats_context or history_text,
+                limit=3,
+            )
+
         if classification.intent in {"greeting", "product_purchase", "memory_recall", "service_status"}:
             effort_metrics = {}
             effort_context = None
-            dna_analysis = None
         else:
             effort_metrics = self.effort_engine.evaluate_customer(customer_id)
             effort_context = self.effort_engine.to_prompt_context(effort_metrics)
-            dna_analysis = self.dna_manager.analyze_issue_turn(
-                customer_id=customer_id,
-                customer_name=customer_name,
-                bank_id=bank_id,
-                message=message_text,
-                issue_id=issue_id,
-                conversation_id=conversation_id,
-                stored_environment=stored_environment,
-                has_prior_turns_in_conversation=bool(history_text),
-                persist=True,
-            )
-            self.event_bus.publish(
-                event_type="memory.retrieved",
-                customer_id=customer_id,
-                conversation_id=conversation_id,
-                data={"memory_available": dna_analysis.memory_available, "prior_attempts": len(dna_analysis.prior_attempts)},
-            )
-            self.event_bus.publish(
-                event_type="issue.detected",
-                customer_id=customer_id,
-                conversation_id=conversation_id,
-                data={
-                    "issue_id": issue_id,
-                    "category": dna_analysis.fingerprint.issue_category,
-                    "classification": dna_analysis.recurrence.classification.value,
-                },
-            )
-            if dna_analysis.recurrence.classification == RecurrenceClassification.RESOLVED_ISSUE_RETURNED:
-                returning_detected = True
-                issue_continuity = "relapsed_resolved_issue"
-            elif dna_analysis.recurrence.classification == RecurrenceClassification.RECURRING_ISSUE:
-                returning_detected = True
-                issue_continuity = "recurring_issue"
-            elif dna_analysis.recurrence.classification == RecurrenceClassification.UNRESOLVED_EXISTING_ISSUE and not history_text:
-                returning_detected = True
-                issue_continuity = "recurring_issue"
 
         return {
             "customer_id": customer_id,
@@ -314,17 +290,97 @@ class ConversationService:
             "created_new_conversation": created_new_conversation,
             "user_message_id": user_message_id,
             "issue_id": issue_id,
+            "message_text": message_text,
+            "classification": classification,
             "history_text": history_text,
             "previous_chats_context": previous_chats_context,
             "stored_environment": stored_environment,
             "truth_records": truth_records,
             "system_or_ticket_snapshot": system_or_ticket_snapshot,
+            "knowledge_articles": knowledge_articles,
             "returning_issue_detected": returning_detected,
             "issue_continuity": issue_continuity,
-            "dna_analysis": dna_analysis,
+            "dna_analysis": None,
             "effort_context": effort_context,
             "effort_metrics": effort_metrics,
         }
+
+    def _finalize_dna_turn(self, ctx: dict[str, Any], dna_analysis: Any) -> dict[str, Any]:
+        ctx["dna_analysis"] = dna_analysis
+        if dna_analysis is None:
+            return ctx
+        customer_id = ctx["customer_id"]
+        conversation_id = ctx["conversation_id"]
+        issue_id = ctx["issue_id"]
+        history_text = ctx["history_text"]
+        self.event_bus.publish(
+            event_type="memory.retrieved",
+            customer_id=customer_id,
+            conversation_id=conversation_id,
+            data={"memory_available": dna_analysis.memory_available, "prior_attempts": len(dna_analysis.prior_attempts)},
+        )
+        self.event_bus.publish(
+            event_type="issue.detected",
+            customer_id=customer_id,
+            conversation_id=conversation_id,
+            data={
+                "issue_id": issue_id,
+                "category": dna_analysis.fingerprint.issue_category,
+                "classification": dna_analysis.recurrence.classification.value,
+            },
+        )
+        if dna_analysis.recurrence.classification == RecurrenceClassification.RESOLVED_ISSUE_RETURNED:
+            ctx["returning_issue_detected"] = True
+            ctx["issue_continuity"] = "relapsed_resolved_issue"
+        elif dna_analysis.recurrence.classification == RecurrenceClassification.RECURRING_ISSUE:
+            ctx["returning_issue_detected"] = True
+            ctx["issue_continuity"] = "recurring_issue"
+        elif dna_analysis.recurrence.classification == RecurrenceClassification.UNRESOLVED_EXISTING_ISSUE and not history_text:
+            ctx["returning_issue_detected"] = True
+            ctx["issue_continuity"] = "recurring_issue"
+        return ctx
+
+    def _prepare_turn(
+        self,
+        actor: AuthenticatedActor,
+        payload: ChatMessageRequest,
+    ) -> dict[str, Any]:
+        ctx = self._prepare_turn_base(actor, payload)
+        if ctx["classification"].intent not in {"greeting", "product_purchase", "memory_recall", "service_status"}:
+            dna_analysis = self.dna_manager.analyze_issue_turn(
+                customer_id=ctx["customer_id"],
+                customer_name=ctx["customer_name"],
+                bank_id=ctx["bank_id"],
+                message=ctx["message_text"],
+                issue_id=ctx["issue_id"],
+                conversation_id=ctx["conversation_id"],
+                stored_environment=ctx["stored_environment"],
+                has_prior_turns_in_conversation=bool(ctx["history_text"]),
+                persist=True,
+            )
+            self._finalize_dna_turn(ctx, dna_analysis)
+        return ctx
+
+    async def _aprepare_turn(
+        self,
+        actor: AuthenticatedActor,
+        payload: ChatMessageRequest,
+    ) -> dict[str, Any]:
+        ctx = self._prepare_turn_base(actor, payload)
+        if ctx["classification"].intent not in {"greeting", "product_purchase", "memory_recall", "service_status"}:
+            dna_analysis = await self.dna_manager.aanalyze_issue_turn(
+                customer_id=ctx["customer_id"],
+                customer_name=ctx["customer_name"],
+                bank_id=ctx["bank_id"],
+                message=ctx["message_text"],
+                issue_id=ctx["issue_id"],
+                conversation_id=ctx["conversation_id"],
+                stored_environment=ctx["stored_environment"],
+                has_prior_turns_in_conversation=bool(ctx["history_text"]),
+                persist=True,
+            )
+            self._finalize_dna_turn(ctx, dna_analysis)
+        return ctx
 
     def _check_idempotency(self, customer_id: str, idempotency_key: str | None) -> ChatMessageResponse | None:
         if not idempotency_key or not idempotency_key.strip():
@@ -357,7 +413,7 @@ class ConversationService:
         except Exception:
             pass
 
-    def _persist_turn(
+    def _persist_turn_core(
         self,
         *,
         actor: AuthenticatedActor,
@@ -367,11 +423,8 @@ class ConversationService:
         user_message: str,
         user_message_id: str | None = None,
         agent_resp: AgentResponse,
-        dna_analysis: Any = None,
-        bank_id: str | None = None,
-        customer_name: str | None = None,
         idempotency_key: str | None = None,
-    ) -> ChatMessageResponse:
+    ) -> tuple[str, ChatMessageResponse]:
         self.conversations.add_message(
             message_id=user_message_id or new_id("msg"),
             conversation_id=conversation_id,
@@ -406,6 +459,7 @@ class ConversationService:
             "memory_stored": agent_resp.memory_stored,
             "used_reflection": agent_resp.used_reflection,
             "researched_sources": agent_resp.researched_sources,
+            "knowledge_sources": agent_resp.knowledge_sources,
             "suggested_replies": agent_resp.suggested_replies,
             "issue_continuity": agent_resp.issue_continuity,
             "sentiment": agent_resp.sentiment,
@@ -464,17 +518,6 @@ class ConversationService:
                     confidence=0.85,
                     evidence_ref=conversation_id,
                 )
-        if dna_analysis is not None and agent_resp.is_troubleshooting:
-            self.dna_manager.record_turn_attempt(
-                analysis=dna_analysis,
-                customer_id=customer_id,
-                customer_name=customer_name or "Customer",
-                bank_id=bank_id or customer_id,
-                issue_id=issue_id,
-                conversation_id=conversation_id,
-                recommendation_id=rec_id,
-                recommended_action=agent_resp.recommended_action,
-            )
         self.event_bus.publish(
             event_type="message.completed",
             customer_id=customer_id,
@@ -530,6 +573,7 @@ class ConversationService:
             ),
             repeated_failure_warning=agent_resp.repeated_failure_warning,
             researched_sources=agent_resp.researched_sources,
+            knowledge_sources=agent_resp.knowledge_sources,
             suggested_replies=agent_resp.suggested_replies,
             issue_continuity=agent_resp.issue_continuity,
             sentiment=agent_resp.sentiment,
@@ -555,6 +599,82 @@ class ConversationService:
                 )
             except Exception:
                 pass
+        return rec_id, resp_obj
+
+    def _persist_turn(
+        self,
+        *,
+        actor: AuthenticatedActor,
+        customer_id: str,
+        conversation_id: str,
+        issue_id: str,
+        user_message: str,
+        user_message_id: str | None = None,
+        agent_resp: AgentResponse,
+        dna_analysis: Any = None,
+        bank_id: str | None = None,
+        customer_name: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> ChatMessageResponse:
+        rec_id, resp_obj = self._persist_turn_core(
+            actor=actor,
+            customer_id=customer_id,
+            conversation_id=conversation_id,
+            issue_id=issue_id,
+            user_message=user_message,
+            user_message_id=user_message_id,
+            agent_resp=agent_resp,
+            idempotency_key=idempotency_key,
+        )
+        if dna_analysis is not None and agent_resp.is_troubleshooting:
+            self.dna_manager.record_turn_attempt(
+                analysis=dna_analysis,
+                customer_id=customer_id,
+                customer_name=customer_name or "Customer",
+                bank_id=bank_id or customer_id,
+                issue_id=issue_id,
+                conversation_id=conversation_id,
+                recommendation_id=rec_id,
+                recommended_action=agent_resp.recommended_action,
+            )
+        return resp_obj
+
+    async def _apersist_turn(
+        self,
+        *,
+        actor: AuthenticatedActor,
+        customer_id: str,
+        conversation_id: str,
+        issue_id: str,
+        user_message: str,
+        user_message_id: str | None = None,
+        agent_resp: AgentResponse,
+        dna_analysis: Any = None,
+        bank_id: str | None = None,
+        customer_name: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> ChatMessageResponse:
+        rec_id, resp_obj = self._persist_turn_core(
+            actor=actor,
+            customer_id=customer_id,
+            conversation_id=conversation_id,
+            issue_id=issue_id,
+            user_message=user_message,
+            user_message_id=user_message_id,
+            agent_resp=agent_resp,
+            idempotency_key=idempotency_key,
+        )
+        if dna_analysis is not None and agent_resp.is_troubleshooting:
+            await self.dna_manager.arecord_turn_attempt(
+                analysis=dna_analysis,
+                customer_id=customer_id,
+                customer_name=customer_name or "Customer",
+                bank_id=bank_id or customer_id,
+                issue_id=issue_id,
+                conversation_id=conversation_id,
+                recommendation_id=rec_id,
+                recommended_action=agent_resp.recommended_action,
+            )
         return resp_obj
 
     async def ahandle_message(
@@ -566,7 +686,7 @@ class ConversationService:
         cached = self._check_idempotency(target_customer_id, payload.idempotency_key)
         if cached is not None:
             return cached
-        ctx = self._prepare_turn(actor, payload)
+        ctx = await self._aprepare_turn(actor, payload)
         try:
             agent_resp = await self.agent.agenerate_response(
                 customer_message=payload.message.strip(),
@@ -586,11 +706,12 @@ class ConversationService:
                 effort_context=ctx["effort_context"],
                 truth_records=ctx["truth_records"],
                 system_or_ticket_snapshot=ctx["system_or_ticket_snapshot"],
+                knowledge_articles=ctx["knowledge_articles"],
             )
         except BaseException:
             self._cleanup_empty_turn(ctx)
             raise
-        return self._persist_turn(
+        return await self._apersist_turn(
             actor=actor,
             customer_id=ctx["customer_id"],
             conversation_id=ctx["conversation_id"],
@@ -617,7 +738,7 @@ class ConversationService:
             yield {"type": "done", "response": cached.model_dump()}
             return
 
-        ctx = self._prepare_turn(actor, payload)
+        ctx = await self._aprepare_turn(actor, payload)
         user_msg = payload.message.strip()
 
         self.event_bus.publish(
@@ -647,6 +768,7 @@ class ConversationService:
                 effort_context=ctx["effort_context"],
                 truth_records=ctx["truth_records"],
                 system_or_ticket_snapshot=ctx["system_or_ticket_snapshot"],
+                knowledge_articles=ctx["knowledge_articles"],
             ):
                 if event["type"] == "final":
                     final_agent_resp = event["agent_response"]
@@ -683,7 +805,7 @@ class ConversationService:
             self._cleanup_empty_turn(ctx)
             raise ValidationError("AI agent ended without returning a response")
 
-        persisted = self._persist_turn(
+        persisted = await self._apersist_turn(
             actor=actor,
             customer_id=ctx["customer_id"],
             conversation_id=ctx["conversation_id"],
@@ -727,6 +849,7 @@ class ConversationService:
                 effort_context=ctx["effort_context"],
                 truth_records=ctx["truth_records"],
                 system_or_ticket_snapshot=ctx["system_or_ticket_snapshot"],
+                knowledge_articles=ctx["knowledge_articles"],
             )
         except BaseException:
             self._cleanup_empty_turn(ctx)

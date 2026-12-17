@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api/resolution-dna", tags=["Resolution DNA"])
 
 
 @router.get("/me", response_model=ResolutionDNADashboardResponse)
-def get_my_resolution_dna(
+async def get_my_resolution_dna(
     reflect: bool = Query(default=False),
     actor: AuthenticatedActor = Depends(get_current_actor),
     db: DatabaseManager = Depends(get_database),
@@ -25,11 +25,11 @@ def get_my_resolution_dna(
     if not actor.customer_id:
         raise AuthorizationError("Customer profile required to view Resolution DNA")
     mgr = ResolutionDNAManager(db, memory_client=memory_client)
-    return mgr.get_dashboard(customer_id=actor.customer_id, include_reflection=reflect)
+    return await mgr.aget_dashboard(customer_id=actor.customer_id, include_reflection=reflect)
 
 
 @router.get("/customers/{customer_id}", response_model=ResolutionDNADashboardResponse)
-def get_customer_resolution_dna(
+async def get_customer_resolution_dna(
     customer_id: str,
     reflect: bool = Query(default=False),
     actor: AuthenticatedActor = Depends(get_current_actor),
@@ -40,7 +40,7 @@ def get_customer_resolution_dna(
         raise AuthorizationError("You do not have access to another customer's Resolution DNA")
     mgr = ResolutionDNAManager(db, memory_client=memory_client)
     try:
-        return mgr.get_dashboard(customer_id=customer_id, include_reflection=reflect)
+        return await mgr.aget_dashboard(customer_id=customer_id, include_reflection=reflect)
     except ValueError as exc:
         raise NotFoundError(str(exc)) from exc
 
