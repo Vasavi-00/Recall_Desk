@@ -24,8 +24,8 @@ else:
 
 def _parse_csv(raw: str | None, default: List[str]) -> List[str]:
     if not raw or not raw.strip():
-        return list(default)
-    return [item.strip() for item in raw.split(",") if item.strip()]
+        return [item.strip().rstrip("/") for item in default if item.strip()]
+    return [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
 
 
 def _default_database_url() -> str:
@@ -94,7 +94,12 @@ class Settings(BaseModel):
     cors_origins: List[str] = Field(
         default_factory=lambda: _parse_csv(
             os.getenv("CORS_ORIGINS"),
-            ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000"],
+            [
+                "http://localhost:5173",
+                "http://127.0.0.1:5173",
+                "http://localhost:3000",
+                "https://recall-desk-liard.vercel.app",
+            ],
         )
     )
     rate_limit_requests: int = Field(

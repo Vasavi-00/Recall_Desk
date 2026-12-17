@@ -3,7 +3,8 @@
  * Reads optional VITE_API_BASE_URL; defaults to relative "/api" (proxied in dev).
  */
 
-const API_BASE = (import.meta.env?.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const DEFAULT_PROD_API_BASE = import.meta.env?.PROD ? "https://recall-desk-e1mo.onrender.com" : "";
+const API_BASE = (import.meta.env?.VITE_API_BASE_URL || DEFAULT_PROD_API_BASE).replace(/\/$/, "");
 
 let authTokenGetter = () => localStorage.getItem("recalldesk_token");
 let unauthorizedHandler = () => {};
