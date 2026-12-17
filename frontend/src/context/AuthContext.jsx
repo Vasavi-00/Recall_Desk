@@ -32,6 +32,9 @@ export function AuthProvider({ children }) {
   }, [logout]);
 
   const persistAuth = useCallback((authResponse) => {
+    if (!authResponse?.access_token || !authResponse?.user) {
+      throw new Error("Invalid authentication response from server. Verify backend connectivity.");
+    }
     localStorage.setItem(TOKEN_KEY, authResponse.access_token);
     localStorage.setItem(USER_KEY, JSON.stringify(authResponse.user));
     setToken(authResponse.access_token);

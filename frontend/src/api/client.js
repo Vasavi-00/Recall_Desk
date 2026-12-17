@@ -13,6 +13,18 @@ export function configureApiAuth({ getToken, onUnauthorized }) {
   if (onUnauthorized) unauthorizedHandler = onUnauthorized;
 }
 
+function isHtmlResponse(response, text) {
+  const contentType = (response.headers?.get?.("content-type") || "").toLowerCase();
+  const trimmed = (text || "").trimStart().toLowerCase();
+  return contentType.includes("text/html") || trimmed.startsWith("<!doctype") || trimmed.startsWith("<html");
+}
+
+function backendConnectionMessage() {
+  return API_BASE
+    ? `Unable to reach backend API at ${API_BASE}. Check that the Render backend is live and CORS_ORIGINS includes this site.`
+    : "Backend API is not connected. Deploy the FastAPI backend on Render and set VITE_API_BASE_URL in Vercel Environment Variables.";
+}
+
 async function request(path, { method = "GET", body, auth = true } = {}) {
   const headers = {
     "Content-Type": "application/json",
@@ -31,6 +43,12 @@ async function request(path, { method = "GET", body, auth = true } = {}) {
   });
 
   const text = await response.text();
+  if (isHtmlResponse(response, text) || (!API_BASE && (response.status === 404 || response.status === 405))) {
+    const err = new Error(backendConnectionMessage());
+    err.status = response.status;
+    throw err;
+  }
+
   let data = null;
   try {
     data = text ? JSON.parse(text) : null;
@@ -72,6 +90,11 @@ export const api = {
       body: JSON.stringify(payload),
       signal,
     });
+
+    const streamContentType = (response.headers?.get?.("content-type") || "").toLowerCase();
+    if (streamContentType.includes("text/html") || (!API_BASE && (response.status === 404 || response.status === 405))) {
+      throw new Error(backendConnectionMessage());
+    }
 
     if (!response.ok || !response.body) {
       if (response.status === 401) unauthorizedHandler();
@@ -200,6 +223,11 @@ export const api = {
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
     const url = `${API_BASE}/api/events/stream${afterId ? `?after_id=${encodeURIComponent(afterId)}` : ""}`;
     const response = await fetch(url, { method: "GET", headers, signal });
+    const streamContentType = (response.headers?.get?.("content-type") || "").toLowerCase();
+    if (streamContentType.includes("text/html") || (!API_BASE && (response.status === 404 || response.status === 405))) {
+      throw new Error(backendConnectionMessage());
+    }
+
     if (!response.ok || !response.body) {
       if (response.status === 401) unauthorizedHandler();
       throw new Error(`SSE connection failed (${response.status})`);

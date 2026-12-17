@@ -177,3 +177,23 @@ test("QA-FE-05: processAttachmentFiles & formatAttachmentsForPrompt support imag
   assert.match(promptText, /Attached File: app-error\.log/);
   assert.match(promptText, /Attached Folder: logs \| 2 file\(s\)/);
 });
+
+test("QA-FE-06: HTML or 405 static-host API responses surface clear backend configuration error", async () => {
+  const origFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () =>
+      new Response("<!doctype html><html><body>SPA</body></html>", {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+    await assert.rejects(() => api.health(), /Backend API is not connected/);
+
+    globalThis.fetch = async () => new Response("Method Not Allowed", { status: 405 });
+    await assert.rejects(
+      () => api.login({ email: "sarah.lee@example.com", password: "demo" }),
+      /VITE_API_BASE_URL/
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
