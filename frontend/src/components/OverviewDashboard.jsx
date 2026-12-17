@@ -194,7 +194,7 @@ export function OverviewDashboard({ onNavigate, onOpenConversation }) {
             : error}
         </div>
         <div style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
-          Ensure the RecallDesk FastAPI backend is running on <code>http://127.0.0.1:8000</code> (stop any older process on port 8000 and restart it), then retry.
+          Verify that the RecallDesk FastAPI backend service is running and reachable, then retry.
         </div>
         <div>
           <button type="button" className="btn btn-primary btn-sm" onClick={load}>

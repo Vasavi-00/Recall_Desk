@@ -11,6 +11,8 @@ frontend/dist/
 
 .env.*
 !.env.example
+!frontend/.env.example
+!frontend/.env.production
 frontend/.esbuild_check/
 *.log
 .DS_Store
