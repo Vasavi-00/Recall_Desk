@@ -747,6 +747,55 @@ class TestAIIntelligenceFixes(unittest.TestCase):
             self.assertIn("Layer-2 isolation", prompt_txt)
             self.assertIn("kb_desktop_sync_lock", prompt_txt)
 
+    def test_n_definition_example_and_conditional_diagram(self) -> None:
+        """TEST N — Explanation/definition intent preserves Mermaid diagrams for workflow explanations without triggering on ordinary troubleshooting."""
+        from app.agents.issue_classifier import detect_intent_and_diagram
+
+        # Troubleshooting keeps wants_diagram=False
+        i_tr, d_tr = detect_intent_and_diagram("Why am I unable to log in?")
+        self.assertEqual(i_tr, "troubleshooting")
+        self.assertFalse(d_tr)
+
+        # Pure definition without flow keeps wants_diagram=False unless requested
+        i_def, d_def = detect_intent_and_diagram("Define HTTP 429 and give an example")
+        self.assertEqual(i_def, "explanation")
+        self.assertFalse(d_def)
+
+        # Flow / architecture explanation automatically sets wants_diagram=True
+        i_flow, d_flow = detect_intent_and_diagram("What is OAuth2 PKCE and how does the auth flow work?")
+        self.assertEqual(i_flow, "explanation")
+        self.assertTrue(d_flow)
+
+        app, state = self._app(
+            [
+                {
+                    "customer_message": (
+                        "**Definition:** OAuth2 PKCE adds a dynamic secret per login attempt.\n\n"
+                        "### Example\n```bash\ncode_verifier=abc123\n```\n\n"
+                        "### Visual flow\n```mermaid\nsequenceDiagram\n"
+                        "    Client->>Auth: Authorize + code_challenge\n"
+                        "    Auth-->>Client: code + token\n```"
+                    ),
+                    "issue_category": "authentication",
+                    "is_troubleshooting": False,
+                    "recommended_action": "Use PKCE for public OAuth clients",
+                    "reason_for_recommendation": "Explanation with example and flow diagram",
+                    "confidence": "high",
+                }
+            ]
+        )
+        with TestClient(app) as client:
+            sarah_h = self._login(client, "sarah.lee@example.com", "RecallDemoUser1!")
+            r = client.post(
+                "/api/chat/message",
+                headers=sarah_h,
+                json={"message": "What is OAuth2 PKCE and how does the auth flow work?"},
+            )
+            self.assertEqual(r.status_code, 200)
+            body = r.json()
+            self.assertIn("```mermaid", body["customer_message"])
+            self.assertIn("DIAGRAM REQUESTED: True", state["prompts"][0][1]["content"])
+
 
 if __name__ == "__main__":
     unittest.main()

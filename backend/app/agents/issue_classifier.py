@@ -382,22 +382,34 @@ def extract_reported_failed_attempts(message: str) -> List[str]:
 
 
 def detect_intent_and_diagram(message: str) -> tuple[str, bool]:
-    """Identify customer conversational intent and whether a diagram was explicitly requested."""
+    """Identify customer conversational intent and whether a diagram was explicitly requested or fits a flow explanation."""
     low = (message or "").strip().lower()
-    wants_diagram = any(
-        kw in low for kw in ("flowchart", "diagram", "mermaid", "draw a flow", "visual flow", "architecture diagram")
+    explicit_diagram = any(
+        kw in low
+        for kw in (
+            "flowchart",
+            "diagram",
+            "mermaid",
+            "draw a flow",
+            "visual flow",
+            "architecture diagram",
+            "sequence diagram",
+            "visualize",
+            "visualise",
+            "workflow chart",
+        )
     )
     if re.match(
         r"^(?:hi+|he+y+|he+l+o+|good\s+(?:morning|afternoon|evening|night)|thanks?(?:\s+you)?|ok(?:ay)?|bye+)[!.,?\s]*$",
         low,
     ):
-        return "greeting", wants_diagram
+        return "greeting", explicit_diagram
     if any(p in low for p in ("what happened to", "status of my", "any update on", "previous issue", "past ticket", "ticket status", "open ticket", "what did we try")):
-        return "ticket_status", wants_diagram
+        return "ticket_status", explicit_diagram
     if any(p in low for p in ("service status", "service outage", "system status", "is the server down", "are you down", "current outage")):
-        return "service_status", wants_diagram
+        return "service_status", explicit_diagram
     if any(p in low for p in ("what do you remember", "what is my budget", "my preferences", "what did we talk about", "previous conversation")):
-        return "memory_recall", wants_diagram
+        return "memory_recall", explicit_diagram
 
     # Product purchase / pricing / availability / purchase-link queries (excluding payment errors)
     is_billing_error = any(err in low for err in ("declined", "double charge", "refund", "failed", "error", "cannot log", "can't log", "crash"))
@@ -408,15 +420,37 @@ def detect_intent_and_diagram(message: str) -> tuple[str, bool]:
         "release date", "announced", "launch", "iphone", "macbook", "ipad", "pixel", "galaxy", "smartphone", "suggest a phone", "suggest some",
     )
     if not is_billing_error and any(sig in low for sig in product_signals):
-        return "product_purchase", wants_diagram
+        return "product_purchase", explicit_diagram
 
     if any(p in low for p in ("already tried", "i tried", "didn't work", "did not work", "still seeing", "still failing", "still happening", "still stuck", "came back", "same issue", "same problem")):
-        return "followup", wants_diagram
-    if any(p in low for p in ("explain ", "what is ", "how does ", "why does ", "difference between")):
+        return "followup", explicit_diagram
+
+    is_troubleshooting_cue = any(
+        err in low
+        for err in ("crash", "error", "unable to", "can't", "cannot", "failed", "failing", "not working", "bug", "broken", "stuck", "fix ")
+    )
+    explanation_cues = (
+        "explain ", "what is ", "what are ", "what does ", "define ",
+        "definition of", "meaning of", "how does ", "why does ",
+        "difference between", "tell me about ", "overview of ", "with an example",
+    )
+    if any(p in low for p in explanation_cues) and not is_troubleshooting_cue:
+        flow_cues = (
+            "flow", "lifecycle", "pipeline", "architecture", "sequence",
+            "handshake", "step by step", "step-by-step", "end to end",
+            "end-to-end", "how does ", "how it works",
+        )
+        # Include diagrams automatically for structural/flow explanations (e.g. OAuth/webhook lifecycle)
+        structural_topic = any(
+            topic in low
+            for topic in ("oauth", "webhook", "proxy", "auth", "login", "pkce", "session", "token", "pipeline", "architecture", "workflow", "lifecycle", "handshake", "tls", "dns", "memory")
+        )
+        wants_diagram = explicit_diagram or (any(fc in low for fc in flow_cues) and structural_topic)
         return "explanation", wants_diagram
+
     if any(p in low for p in ("unacceptable", "ridiculous", "fed up", "cancel my account", "supervisor", "human agent")):
-        return "dissatisfaction", wants_diagram
-    return "troubleshooting", wants_diagram
+        return "dissatisfaction", explicit_diagram
+    return "troubleshooting", explicit_diagram
 
 
 class IssueClassification(BaseModel):
