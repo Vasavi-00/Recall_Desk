@@ -3,7 +3,7 @@ import { ArrowLeft, Brain, CheckCircle2, Eye, EyeOff, Lock, Mail, ShieldCheck, U
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 
-export function AuthPage({ initialMode = "login", onBack, onOpenPrivacy, onOpenTerms }) {
+export function AuthPage({ initialMode = "login", pendingPrompt = "", onBack, onOpenPrivacy, onOpenTerms }) {
   const { login, register } = useAuth();
   const { addToast } = useToast();
 
@@ -90,8 +90,14 @@ export function AuthPage({ initialMode = "login", onBack, onOpenPrivacy, onOpenT
           </div>
 
           <button type="button" className="btn btn-ghost btn-sm" onClick={onBack} style={{ marginBottom: 12, paddingLeft: 4 }}>
-            <ArrowLeft size={14} /> Back to Chat
+            <ArrowLeft size={14} /> Back to Home
           </button>
+
+          {pendingPrompt && (
+            <div style={{ padding: "9px 11px", borderRadius: 6, background: "var(--accent-light)", border: "1px solid var(--accent-border)", fontSize: "0.8rem", marginBottom: 12, color: "var(--text)" }}>
+              <strong>Queued question:</strong> {pendingPrompt}
+            </div>
+          )}
 
           <h2 style={{ fontSize: "1.4rem" }}>{mode === "login" ? "Sign in to RecallDesk" : "Create your account"}</h2>
           <p style={{ color: "var(--text-secondary)", fontSize: "0.86rem", marginTop: 4 }}>

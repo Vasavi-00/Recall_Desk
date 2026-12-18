@@ -19,6 +19,7 @@ import { ThemeProvider } from "./context/ThemeContext";
 import { RealtimeProvider } from "./context/RealtimeContext";
 import { ToastProvider, useToast } from "./context/ToastContext";
 import { AuthPage } from "./components/AuthPage";
+import { LandingPage } from "./components/LandingPage";
 import { AppShell } from "./components/AppShell";
 import { OverviewDashboard } from "./components/OverviewDashboard";
 import { SupportWorkspace } from "./components/SupportWorkspace";
@@ -561,7 +562,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
 
 function RecallDeskRouter() {
   const { isAuthenticated, isAdmin } = useAuth();
-  const [publicView, setPublicView] = useState("chat"); // chat | login | register
+  const [publicView, setPublicView] = useState("landing"); // landing | login | register | chat
   const [legalRoute, setLegalRoute] = useState(() => {
     if (typeof window === "undefined") return null;
     const p = window.location.pathname.toLowerCase();
@@ -614,17 +615,32 @@ function RecallDeskRouter() {
       return (
         <AuthPage
           initialMode={publicView}
-          onBack={() => setPublicView("chat")}
+          pendingPrompt={initialAutoPrompt}
+          onBack={() => setPublicView("landing")}
           onOpenPrivacy={() => navigateLegal("privacy")}
           onOpenTerms={() => navigateLegal("terms")}
         />
       );
     }
+    if (publicView === "chat") {
+      return (
+        <GuestChatWelcome
+          onOpenAuth={(mode) => setPublicView(mode)}
+          onStartedWithPrompt={(promptText) => setInitialAutoPrompt(promptText)}
+          onOpenLegal={(route) => navigateLegal(route)}
+        />
+      );
+    }
     return (
-      <GuestChatWelcome
-        onOpenAuth={(mode) => setPublicView(mode)}
-        onStartedWithPrompt={(promptText) => setInitialAutoPrompt(promptText)}
-        onOpenLegal={(route) => navigateLegal(route)}
+      <LandingPage
+        onGetStarted={() => setPublicView("register")}
+        onSignIn={() => setPublicView("login")}
+        onStartWithPrompt={(promptText) => {
+          setInitialAutoPrompt(promptText);
+          setPublicView("register");
+        }}
+        onOpenPrivacy={() => navigateLegal("privacy")}
+        onOpenTerms={() => navigateLegal("terms")}
       />
     );
   }
