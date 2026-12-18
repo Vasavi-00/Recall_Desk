@@ -90,7 +90,7 @@ export function AuthPage({ initialMode = "login", pendingPrompt = "", onBack, on
           </div>
 
           <button type="button" className="btn btn-ghost btn-sm" onClick={onBack} style={{ marginBottom: 12, paddingLeft: 4 }}>
-            <ArrowLeft size={14} /> Back to Home
+            <ArrowLeft size={14} /> Back to Console
           </button>
 
           {pendingPrompt && (

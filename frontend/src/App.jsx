@@ -57,24 +57,6 @@ const GUEST_STARTER_PROMPTS = [
   },
 ];
 
-const ARCHITECTURE_PILLARS = [
-  {
-    num: "01 / ISOLATED MEMORY",
-    title: "Per-Customer Hindsight Bank",
-    desc: "Every account maps to its own memory bank so prior tickets, OS context, and constraints never cross between customers.",
-  },
-  {
-    num: "02 / EFFORT SHIELD",
-    title: "Zero-Repeat Guard",
-    desc: "Steps you already marked as failed are blocked before the response is finalized, skipping straight to the next diagnostic check.",
-  },
-  {
-    num: "03 / PLAYBOOK GROUNDED",
-    title: "Knowledge Base + Verification",
-    desc: "Matches internal troubleshooting playbooks alongside your history and tracks whether each fix actually held.",
-  },
-];
-
 const SUPPORT_TOUR_STEPS = [
   {
     step: "01",
@@ -267,19 +249,19 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
             <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center" }}>
               <div className="hero-pill">
                 <span className="live-dot" />
-                RecallDesk / Outcome-Aware Support Workbench
+                RECALLDESK SUPPORT CONSOLE
               </div>
-              <h1 style={{ fontSize: "clamp(1.75rem, 3.2vw, 2.35rem)", fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1.16, color: "var(--text)", marginTop: 14, maxWidth: 700 }}>
-                Technical support that keeps your ticket history and skips failed fixes.
+              <h1 style={{ fontSize: "clamp(1.7rem, 2.9vw, 2.2rem)", fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1.18, color: "var(--text)", marginTop: 14, maxWidth: 680 }}>
+                Describe your issue with your ticket history intact.
               </h1>
-              <p style={{ marginTop: 10, fontSize: "0.96rem", color: "var(--text-secondary)", maxWidth: 590, lineHeight: 1.62 }}>
-                Share the issue, error code, or device. RecallDesk checks prior troubleshooting outcomes, verified environment context, and Knowledge Base playbooks before suggesting the next step.
+              <p style={{ marginTop: 10, fontSize: "0.95rem", color: "var(--text-secondary)", maxWidth: 560, lineHeight: 1.6 }}>
+                RecallDesk retrieves your prior troubleshooting outcomes, confirmed OS and device details, and matching Knowledge Base playbooks before suggesting the next step.
               </p>
             </div>
 
             <form
               className="chatgpt-composer"
-              style={{ width: "100%" }}
+              style={{ width: "100%", maxWidth: 740 }}
               onSubmit={(e) => {
                 e.preventDefault();
                 handleSendAttempt(draft);
@@ -288,7 +270,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
               <textarea
                 className="chatgpt-textarea"
                 rows={2}
-                placeholder="Describe your issue, paste an error log, or pick a prompt below..."
+                placeholder="Describe your issue or ask your support agent..."
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
@@ -320,7 +302,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
               </div>
             </form>
 
-            <div className="starter-prompt-grid">
+            <div className="starter-prompt-grid" style={{ maxWidth: 740 }}>
               {GUEST_STARTER_PROMPTS.map((item) => (
                 <button
                   key={item.tag}
@@ -338,20 +320,6 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
                     {item.title}
                   </div>
                 </button>
-              ))}
-            </div>
-
-            <div className="workbench-grid">
-              {ARCHITECTURE_PILLARS.map((pillar) => (
-                <div key={pillar.num} className="workbench-card">
-                  <span className="workbench-index">{pillar.num}</span>
-                  <div style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--text)" }}>
-                    {pillar.title}
-                  </div>
-                  <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: 1.55 }}>
-                    {pillar.desc}
-                  </p>
-                </div>
               ))}
             </div>
 
@@ -562,7 +530,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
 
 function RecallDeskRouter() {
   const { isAuthenticated, isAdmin } = useAuth();
-  const [publicView, setPublicView] = useState("landing"); // landing | login | register | chat
+  const [publicView, setPublicView] = useState("chat"); // chat | login | register | landing
   const [legalRoute, setLegalRoute] = useState(() => {
     if (typeof window === "undefined") return null;
     const p = window.location.pathname.toLowerCase();
@@ -616,31 +584,31 @@ function RecallDeskRouter() {
         <AuthPage
           initialMode={publicView}
           pendingPrompt={initialAutoPrompt}
-          onBack={() => setPublicView("landing")}
+          onBack={() => setPublicView("chat")}
           onOpenPrivacy={() => navigateLegal("privacy")}
           onOpenTerms={() => navigateLegal("terms")}
         />
       );
     }
-    if (publicView === "chat") {
+    if (publicView === "landing") {
       return (
-        <GuestChatWelcome
-          onOpenAuth={(mode) => setPublicView(mode)}
-          onStartedWithPrompt={(promptText) => setInitialAutoPrompt(promptText)}
-          onOpenLegal={(route) => navigateLegal(route)}
+        <LandingPage
+          onGetStarted={() => setPublicView("register")}
+          onSignIn={() => setPublicView("login")}
+          onStartWithPrompt={(promptText) => {
+            setInitialAutoPrompt(promptText);
+            setPublicView("register");
+          }}
+          onOpenPrivacy={() => navigateLegal("privacy")}
+          onOpenTerms={() => navigateLegal("terms")}
         />
       );
     }
     return (
-      <LandingPage
-        onGetStarted={() => setPublicView("register")}
-        onSignIn={() => setPublicView("login")}
-        onStartWithPrompt={(promptText) => {
-          setInitialAutoPrompt(promptText);
-          setPublicView("register");
-        }}
-        onOpenPrivacy={() => navigateLegal("privacy")}
-        onOpenTerms={() => navigateLegal("terms")}
+      <GuestChatWelcome
+        onOpenAuth={(mode) => setPublicView(mode)}
+        onStartedWithPrompt={(promptText) => setInitialAutoPrompt(promptText)}
+        onOpenLegal={(route) => navigateLegal(route)}
       />
     );
   }
