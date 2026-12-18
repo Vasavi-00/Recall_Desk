@@ -44,24 +44,34 @@ export function AuthPage({ initialMode = "login", onBack, onOpenPrivacy, onOpenT
             </div>
             <span>RecallDesk</span>
           </div>
-          <h1 style={{ color: "#FFFFFF", fontSize: "2.15rem", lineHeight: 1.14, marginTop: 42, maxWidth: 440 }}>
+          <h1 style={{ color: "#FFFFFF", fontSize: "2.05rem", lineHeight: 1.15, marginTop: 38, maxWidth: 440 }}>
             Support diagnostics grounded in customer history and verified outcomes.
           </h1>
-          <p style={{ color: "#B8BED0", marginTop: 14, lineHeight: 1.65, maxWidth: 440 }}>
-            Access persistent customer memory banks, outcome-aware troubleshooting, and real-time
-            resolution analytics in one cohesive workspace.
+          <p style={{ color: "#9CA3AF", marginTop: 12, lineHeight: 1.65, maxWidth: 440 }}>
+            RecallDesk reads isolated customer memory, matches internal Knowledge Base playbooks,
+            and blocks troubleshooting steps that already failed.
           </p>
-          <div style={{ display: "grid", gap: 12, marginTop: 34, maxWidth: 420 }}>
-            {[
-              "Per-customer isolated Hindsight memory banks",
-              "Failed-solution detection before recommendations are sent",
-              "Chronological memory timelines & verified BI metrics",
-            ].map((item) => (
-              <div key={item} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.9rem", color: "#E2E5F0" }}>
-                <CheckCircle2 size={16} color="#159B72" />
-                <span>{item}</span>
+
+          <div className="auth-ledger-card">
+            <div className="mono" style={{ fontSize: "0.7rem", letterSpacing: "0.07em", color: "#93C5FD", fontWeight: 600 }}>
+              CONTINUITY TRACE EXAMPLE
+            </div>
+            <div className="auth-ledger-row" style={{ borderLeftColor: "#F87171" }}>
+              <div className="mono" style={{ fontSize: "0.7rem", color: "#FCA5A5" }}>
+                SESSION 01 · OUTCOME RECORDED: FAILED
               </div>
-            ))}
+              <div style={{ fontSize: "0.84rem", color: "#E5E7EB" }}>
+                Restarted desktop sync and reset password. Issue persisted on Windows 11.
+              </div>
+            </div>
+            <div className="auth-ledger-row" style={{ borderLeftColor: "#34D399" }}>
+              <div className="mono" style={{ fontSize: "0.7rem", color: "#6EE7B7" }}>
+                SESSION 02 · EFFORT SHIELD ACTIVE
+              </div>
+              <div style={{ fontSize: "0.84rem", color: "#F9FAFB" }}>
+                Skipped failed steps automatically and routed directly to Safe Mode diagnostics.
+              </div>
+            </div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.8rem", color: "#94A3B8" }}>

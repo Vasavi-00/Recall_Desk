@@ -924,7 +924,9 @@ export function SupportWorkspace({
                       </div>
 
                       {m.content ? (
-                        <MarkdownMessage content={m.content} />
+                        <div className="ai-prose-frame">
+                          <MarkdownMessage content={m.content} />
+                        </div>
                       ) : (
                         <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "var(--text-secondary)" }}>
                           <Loader2 size={14} className="spin" color="var(--accent)" />

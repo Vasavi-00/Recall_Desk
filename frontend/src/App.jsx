@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  ArrowRight,
   ArrowUp,
   Brain,
   CheckCircle2,
@@ -36,6 +37,42 @@ import { IntelligenceCenter } from "./components/IntelligenceCenter";
 import { SettingsPage } from "./components/SettingsPage";
 import { PrivacyPolicyPage, TermsConditionsPage } from "./components/LegalPages";
 import { AttachmentChipList, AttachmentPicker, formatAttachmentsForPrompt } from "./components/ui/AttachmentPicker";
+
+const GUEST_STARTER_PROMPTS = [
+  {
+    tag: "CRASH",
+    title: "Windows startup crash after sync",
+    prompt: "My desktop app keeps crashing on startup on Windows 11 right after sync. I already tried restarting and reinstalling, neither worked.",
+  },
+  {
+    tag: "AUTH",
+    title: "HTTP 429 & cookie drops behind proxy",
+    prompt: "Our web app throws HTTP 429 and drops session cookies behind our reverse proxy after login. Explain why and what to check next.",
+  },
+  {
+    tag: "HISTORY",
+    title: "Continue from an earlier ticket",
+    prompt: "It is still happening today. Review what failed previously and suggest the next step.",
+  },
+];
+
+const ARCHITECTURE_PILLARS = [
+  {
+    num: "01 / ISOLATED MEMORY",
+    title: "Per-Customer Hindsight Bank",
+    desc: "Every account maps to its own memory bank so prior tickets, OS context, and constraints never cross between customers.",
+  },
+  {
+    num: "02 / EFFORT SHIELD",
+    title: "Zero-Repeat Guard",
+    desc: "Steps you already marked as failed are blocked before the response is finalized, skipping straight to the next diagnostic check.",
+  },
+  {
+    num: "03 / PLAYBOOK GROUNDED",
+    title: "Knowledge Base + Verification",
+    desc: "Matches internal troubleshooting playbooks alongside your history and tracks whether each fix actually held.",
+  },
+];
 
 const SUPPORT_TOUR_STEPS = [
   {
@@ -145,18 +182,18 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
           <MessageSquare size={15} /> New support chat
         </button>
 
-        <div style={{ marginTop: 16, padding: 12, borderRadius: 10, background: "var(--surface)", border: "1px solid var(--border)", display: "grid", gap: 7 }}>
-          <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--text)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-            Support Guarantees
+        <div style={{ marginTop: 16, padding: 12, borderRadius: 8, background: "var(--surface)", border: "1px solid var(--border)", display: "grid", gap: 8 }}>
+          <div className="mono" style={{ fontSize: "0.69rem", fontWeight: 700, color: "var(--text-muted)", letterSpacing: "0.06em" }}>
+            SYSTEM GUARANTEES
           </div>
           <div className="sidebar-guarantee-item">
-            <CheckCircle2 size={13} color="var(--success)" /> Zero repeated customer stories
+            <CheckCircle2 size={13} color="var(--success)" /> Per-customer memory isolation
           </div>
           <div className="sidebar-guarantee-item">
-            <ShieldAlert size={13} color="var(--accent)" /> Skips failed troubleshooting steps
+            <ShieldAlert size={13} color="var(--accent)" /> Confirmed failed fixes blocked
           </div>
           <div className="sidebar-guarantee-item">
-            <Zap size={13} color="var(--warning)" /> Tracks real verified outcomes
+            <Zap size={13} color="var(--warning)" /> Playbook + outcome tracking
           </div>
         </div>
 
@@ -225,17 +262,17 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
         </header>
 
         <main className="guest-chat-center">
-          <div style={{ maxWidth: 740, width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 24 }}>
+          <div style={{ maxWidth: 820, width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 22 }}>
             <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center" }}>
               <div className="hero-pill">
                 <span className="live-dot" />
-                RecallDesk Support Console
+                RecallDesk / Outcome-Aware Support Workbench
               </div>
-              <h1 style={{ fontSize: "clamp(1.85rem, 3.2vw, 2.35rem)", fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1.16, color: "var(--text)", marginTop: 14 }}>
+              <h1 style={{ fontSize: "clamp(1.75rem, 3.2vw, 2.35rem)", fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1.16, color: "var(--text)", marginTop: 14, maxWidth: 700 }}>
                 Technical support that keeps your ticket history and skips failed fixes.
               </h1>
-              <p style={{ marginTop: 10, fontSize: "0.98rem", color: "var(--text-secondary)", maxWidth: 560, lineHeight: 1.6 }}>
-                Share the issue, error code, or device. RecallDesk checks your prior troubleshooting outcomes, environment context, and Knowledge Base playbooks before suggesting the next step.
+              <p style={{ marginTop: 10, fontSize: "0.96rem", color: "var(--text-secondary)", maxWidth: 590, lineHeight: 1.62 }}>
+                Share the issue, error code, or device. RecallDesk checks prior troubleshooting outcomes, verified environment context, and Knowledge Base playbooks before suggesting the next step.
               </p>
             </div>
 
@@ -250,7 +287,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
               <textarea
                 className="chatgpt-textarea"
                 rows={2}
-                placeholder="Describe your issue or ask your support agent..."
+                placeholder="Describe your issue, paste an error log, or pick a prompt below..."
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
@@ -261,7 +298,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
                 }}
               />
               <div className="chatgpt-composer-bar">
-                <span style={{ fontSize: "0.76rem", color: "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: "0.76rem", color: "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <AttachmentPicker
                     direction="up"
                     align="left"
@@ -281,7 +318,43 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
                 </button>
               </div>
             </form>
-            <footer style={{ marginTop: 4, display: "flex", alignItems: "center", justifyContent: "center", gap: 18, flexWrap: "wrap", fontSize: "0.78rem", color: "var(--text-muted)" }}>
+
+            <div className="starter-prompt-grid">
+              {GUEST_STARTER_PROMPTS.map((item) => (
+                <button
+                  key={item.tag}
+                  type="button"
+                  className="starter-prompt-btn"
+                  onClick={() => handleSendAttempt(item.prompt)}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <span className="mono" style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--accent)", letterSpacing: "0.06em" }}>
+                      {item.tag}
+                    </span>
+                    <ArrowRight size={13} color="var(--text-muted)" />
+                  </div>
+                  <div style={{ fontSize: "0.84rem", fontWeight: 600, color: "var(--text)", lineHeight: 1.35 }}>
+                    {item.title}
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <div className="workbench-grid">
+              {ARCHITECTURE_PILLARS.map((pillar) => (
+                <div key={pillar.num} className="workbench-card">
+                  <span className="workbench-index">{pillar.num}</span>
+                  <div style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--text)" }}>
+                    {pillar.title}
+                  </div>
+                  <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: 1.55 }}>
+                    {pillar.desc}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <footer style={{ marginTop: 2, display: "flex", alignItems: "center", justifyContent: "center", gap: 18, flexWrap: "wrap", fontSize: "0.78rem", color: "var(--text-muted)" }}>
               <a
                 href="/privacy"
                 onClick={(e) => {
