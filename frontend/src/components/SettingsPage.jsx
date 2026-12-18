@@ -6,7 +6,7 @@ import { useTheme } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
 import { ConfirmDialog, LoadingSkeleton } from "./ui/Primitives";
 
-export function SettingsPage() {
+export function SettingsPage({ onOpenPrivacy, onOpenTerms }) {
   const { user, isAdmin, updateUserLocal } = useAuth();
   const { theme, setTheme } = useTheme();
   const { addToast } = useToast();
@@ -169,7 +169,7 @@ export function SettingsPage() {
                 <Sun size={16} /> Light Mode {theme === "light" && <span className="badge badge-accent">Active</span>}
               </div>
               <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                Crisp `#F7F8FC` workspace canvas with clean elevated surfaces.
+                Crisp `#F8FAFC` workspace canvas with clean elevated surfaces.
               </div>
             </button>
             <button
@@ -348,6 +348,18 @@ export function SettingsPage() {
           )}
         </form>
       )}
+
+      <div className="card" style={{ padding: "14px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+        <span style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>Workspace Legal &amp; Compliance Documents</span>
+        <div style={{ display: "flex", gap: 10 }}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpenPrivacy && onOpenPrivacy()}>
+            Privacy Policy
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpenTerms && onOpenTerms()}>
+            Terms &amp; Conditions
+          </button>
+        </div>
+      </div>
 
       <ConfirmDialog
         open={confirmClearOpen}

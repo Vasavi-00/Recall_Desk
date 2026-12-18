@@ -6,10 +6,10 @@ import {
   LogIn,
   Menu,
   MessageSquare,
+  Play,
   Settings,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   UserPlus,
   X,
   Zap,
@@ -35,6 +35,7 @@ import { ConversationHistory } from "./components/ConversationHistory";
 import { AdminDashboard } from "./components/AdminDashboard";
 import { IntelligenceCenter } from "./components/IntelligenceCenter";
 import { SettingsPage } from "./components/SettingsPage";
+import { PrivacyPolicyPage, TermsConditionsPage } from "./components/LegalPages";
 import { AttachmentChipList, AttachmentPicker, formatAttachmentsForPrompt } from "./components/ui/AttachmentPicker";
 
 const SUPPORT_TOUR_STEPS = [
@@ -46,7 +47,7 @@ const SUPPORT_TOUR_STEPS = [
   {
     step: "02",
     title: "Blocks Failed Solutions",
-    desc: "Never suggests steps you already confirmed failed—starting straight at the next best fix.",
+    desc: "Never suggests steps you already confirmed failed, starting directly at the next best fix.",
   },
   {
     step: "03",
@@ -60,7 +61,7 @@ const SUPPORT_TOUR_STEPS = [
   },
 ];
 
-function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
+function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
   const { login, register } = useAuth();
   const { addToast } = useToast();
 
@@ -137,7 +138,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
             </div>
             <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.15 }}>
               <span style={{ fontSize: "0.98rem", fontWeight: 700 }}>RecallDesk</span>
-              <span style={{ fontSize: "0.67rem", fontWeight: 600, color: "var(--text-secondary)" }}>AI Support Agent</span>
+              <span style={{ fontSize: "0.67rem", fontWeight: 600, color: "var(--text-secondary)" }}>Support Memory Console</span>
             </div>
           </div>
           {guestMenuOpen && (
@@ -150,7 +151,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
         <button
           type="button"
           className="btn btn-primary"
-          style={{ marginTop: 14, justifyContent: "flex-start", borderRadius: 10 }}
+          style={{ marginTop: 14, justifyContent: "flex-start" }}
           onClick={() => setDraft("")}
         >
           <MessageSquare size={15} /> New support chat
@@ -239,7 +240,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
               <Brain size={15} />
             </div>
             <strong style={{ fontSize: "0.98rem" }}>RecallDesk</strong>
-            <span className="badge badge-accent hide-xs" style={{ fontSize: "0.7rem" }}>Customer Support AI</span>
+            <span className="badge badge-neutral hide-xs" style={{ fontSize: "0.7rem" }}>Customer Support</span>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginLeft: "auto" }}>
@@ -256,7 +257,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
               onClick={() => quickDemoSignIn("sarah.lee@example.com", "RecallDemoUser1!", "Sarah Lee")}
               disabled={busy}
             >
-              <Sparkles size={14} color="var(--accent)" /> Try Sarah Lee Demo
+              <Play size={13} color="var(--accent)" /> Try Sarah Lee Demo
             </button>
             <button
               type="button"
@@ -267,10 +268,10 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
             >
               <Settings size={15} />
             </button>
-            <button type="button" className="btn btn-secondary btn-sm" style={{ borderRadius: 999 }} onClick={() => onOpenAuth("login")}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpenAuth("login")}>
               Log in
             </button>
-            <button type="button" className="btn btn-primary btn-sm" style={{ borderRadius: 999 }} onClick={() => onOpenAuth("register")}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenAuth("register")}>
               Sign up <span className="hide-xs">for free</span>
             </button>
           </div>
@@ -281,13 +282,13 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
             <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center" }}>
               <div className="hero-pill">
                 <span className="live-dot" />
-                RecallDesk • AI Customer Support Agent
+                RecallDesk Support Console
               </div>
-              <h1 style={{ fontSize: "clamp(1.85rem, 3.2vw, 2.4rem)", fontWeight: 800, letterSpacing: "-0.035em", lineHeight: 1.15, color: "var(--text)", marginTop: 14 }}>
-                Your Support. Your History. One Intelligent Assistant.
+              <h1 style={{ fontSize: "clamp(1.85rem, 3.2vw, 2.35rem)", fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1.16, color: "var(--text)", marginTop: 14 }}>
+                Technical support that keeps your ticket history and skips failed fixes.
               </h1>
-              <p style={{ marginTop: 10, fontSize: "1rem", color: "var(--text-secondary)", maxWidth: 540, lineHeight: 1.6 }}>
-                We remember. You don&apos;t repeat.
+              <p style={{ marginTop: 10, fontSize: "0.98rem", color: "var(--text-secondary)", maxWidth: 560, lineHeight: 1.6 }}>
+                Share the issue, error code, or device. RecallDesk checks your prior troubleshooting outcomes, environment context, and Knowledge Base playbooks before suggesting the next step.
               </p>
             </div>
 
@@ -333,6 +334,29 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
                 </button>
               </div>
             </form>
+            <footer style={{ marginTop: 4, display: "flex", alignItems: "center", justifyContent: "center", gap: 18, flexWrap: "wrap", fontSize: "0.78rem", color: "var(--text-muted)" }}>
+              <a
+                href="/privacy"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onOpenLegal("privacy");
+                }}
+                style={{ color: "inherit", textDecoration: "none", fontWeight: 500 }}
+              >
+                Privacy Policy
+              </a>
+              <span aria-hidden="true">•</span>
+              <a
+                href="/terms"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onOpenLegal("terms");
+                }}
+                style={{ color: "inherit", textDecoration: "none", fontWeight: 500 }}
+              >
+                Terms &amp; Conditions
+              </a>
+            </footer>
           </div>
         </main>
       </div>
@@ -373,7 +397,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
                   quickDemoSignIn("sarah.lee@example.com", "RecallDemoUser1!", "Sarah Lee");
                 }}
               >
-                <Sparkles size={14} /> Try Sarah Lee Demo
+                <Play size={13} /> Try Sarah Lee Demo
               </button>
             </div>
           </div>
@@ -404,7 +428,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
                 disabled={busy}
                 onClick={() => quickDemoSignIn("sarah.lee@example.com", "RecallDemoUser1!", "Sarah Lee")}
               >
-                <Sparkles size={15} /> Instant Demo: Continue as Sarah Lee
+                <Play size={14} /> Instant Demo: Continue as Sarah Lee
               </button>
               <button
                 type="button"
@@ -542,6 +566,13 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt }) {
 function RecallDeskRouter() {
   const { isAuthenticated, isAdmin } = useAuth();
   const [publicView, setPublicView] = useState("chat"); // chat | login | register
+  const [legalRoute, setLegalRoute] = useState(() => {
+    if (typeof window === "undefined") return null;
+    const p = window.location.pathname.toLowerCase();
+    if (p === "/privacy" || p === "/privacy-policy") return "privacy";
+    if (p === "/terms" || p === "/terms-and-conditions") return "terms";
+    return null;
+  });
   const [activeTab, setActiveTab] = useState("support");
   const [selectedConvId, setSelectedConvId] = useState(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState(null);
@@ -555,14 +586,49 @@ function RecallDeskRouter() {
     }
   }, [isAuthenticated]);
 
+  useEffect(() => {
+    function syncFromLocation() {
+      const p = window.location.pathname.toLowerCase();
+      if (p === "/privacy" || p === "/privacy-policy") setLegalRoute("privacy");
+      else if (p === "/terms" || p === "/terms-and-conditions") setLegalRoute("terms");
+      else setLegalRoute(null);
+    }
+    window.addEventListener("popstate", syncFromLocation);
+    return () => window.removeEventListener("popstate", syncFromLocation);
+  }, []);
+
+  function navigateLegal(route) {
+    setLegalRoute(route);
+    if (typeof window !== "undefined") {
+      const nextUrl = route === "privacy" ? "/privacy" : route === "terms" ? "/terms" : "/";
+      window.history.pushState({}, "", nextUrl);
+      window.scrollTo(0, 0);
+    }
+  }
+
+  if (legalRoute === "privacy") {
+    return <PrivacyPolicyPage onBack={() => navigateLegal(null)} onOpenTerms={() => navigateLegal("terms")} />;
+  }
+  if (legalRoute === "terms") {
+    return <TermsConditionsPage onBack={() => navigateLegal(null)} onOpenPrivacy={() => navigateLegal("privacy")} />;
+  }
+
   if (!isAuthenticated) {
     if (publicView === "login" || publicView === "register") {
-      return <AuthPage initialMode={publicView} onBack={() => setPublicView("chat")} />;
+      return (
+        <AuthPage
+          initialMode={publicView}
+          onBack={() => setPublicView("chat")}
+          onOpenPrivacy={() => navigateLegal("privacy")}
+          onOpenTerms={() => navigateLegal("terms")}
+        />
+      );
     }
     return (
       <GuestChatWelcome
         onOpenAuth={(mode) => setPublicView(mode)}
         onStartedWithPrompt={(promptText) => setInitialAutoPrompt(promptText)}
+        onOpenLegal={(route) => navigateLegal(route)}
       />
     );
   }
@@ -640,7 +706,9 @@ function RecallDeskRouter() {
       )}
       {activeTab === "analytics" && isAdmin && <AdminDashboard />}
       {activeTab === "intelligence" && isAdmin && <IntelligenceCenter />}
-      {activeTab === "settings" && <SettingsPage />}
+      {activeTab === "settings" && (
+        <SettingsPage onOpenPrivacy={() => navigateLegal("privacy")} onOpenTerms={() => navigateLegal("terms")} />
+      )}
     </AppShell>
   );
 }

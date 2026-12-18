@@ -27,7 +27,7 @@ const DEMO_ACCOUNTS = [
   },
 ];
 
-export function AuthPage({ initialMode = "login", onBack }) {
+export function AuthPage({ initialMode = "login", onBack, onOpenPrivacy, onOpenTerms }) {
   const { login, register } = useAuth();
   const { addToast } = useToast();
 
@@ -85,7 +85,7 @@ export function AuthPage({ initialMode = "login", onBack }) {
             <span>RecallDesk</span>
           </div>
           <h1 style={{ color: "#FFFFFF", fontSize: "2.15rem", lineHeight: 1.14, marginTop: 42, maxWidth: 440 }}>
-            Support that remembers. Intelligence that improves.
+            Support diagnostics grounded in customer history and verified outcomes.
           </h1>
           <p style={{ color: "#B8BED0", marginTop: 14, lineHeight: 1.65, maxWidth: 440 }}>
             Access persistent customer memory banks, outcome-aware troubleshooting, and real-time
@@ -104,8 +104,8 @@ export function AuthPage({ initialMode = "login", onBack }) {
             ))}
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.8rem", color: "#8E96A7" }}>
-          <ShieldCheck size={15} color="#6658E8" />
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.8rem", color: "#94A3B8" }}>
+          <ShieldCheck size={15} color="#3B82F6" />
           <span>scrypt password hashing • HS256 JWT authorization • customer isolation</span>
         </div>
       </div>
@@ -183,6 +183,11 @@ export function AuthPage({ initialMode = "login", onBack }) {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div style={{ marginTop: 18, paddingTop: 12, borderTop: "1px solid var(--border)", display: "flex", justifyContent: "center", gap: 16, fontSize: "0.76rem", color: "var(--text-muted)" }}>
+            <a href="/privacy" onClick={(e) => { if (onOpenPrivacy) { e.preventDefault(); onOpenPrivacy(); } }} style={{ color: "inherit", textDecoration: "none" }}>Privacy Policy</a>
+            <a href="/terms" onClick={(e) => { if (onOpenTerms) { e.preventDefault(); onOpenTerms(); } }} style={{ color: "inherit", textDecoration: "none" }}>Terms &amp; Conditions</a>
           </div>
         </div>
       </div>

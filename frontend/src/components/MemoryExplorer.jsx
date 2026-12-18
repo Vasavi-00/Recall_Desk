@@ -347,7 +347,7 @@ export function MemoryExplorer({ initialCustomerId = null }) {
           )}
 
           {memoryData.reflection && (
-            <div className="card animate-in" style={{ padding: "14px 18px", background: "#FAF9FF", borderColor: "var(--accent-border)" }}>
+            <div className="card" style={{ padding: "14px 18px", background: "var(--surface-panel)", borderColor: "var(--accent-border)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 700, fontSize: "0.88rem", color: "var(--accent)" }}>
                   <Sparkles size={15} /> Hindsight Reflection Summary

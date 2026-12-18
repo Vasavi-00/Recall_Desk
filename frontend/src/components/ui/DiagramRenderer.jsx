@@ -337,7 +337,7 @@ function FlowchartSVG({ model }) {
 
   const tonePalette = {
     start: { fill: "#141726", stroke: "#141726", text: "#FFFFFF" },
-    decision: { fill: "#EEEBFF", stroke: "#6658E8", text: "#171923" },
+    decision: { fill: "#EFF6FF", stroke: "#1D4ED8", text: "#0F172A" },
     success: { fill: "#EAF8F3", stroke: "#159B72", text: "#105E46" },
     error: { fill: "#FDEEEF", stroke: "#DC5B64", text: "#8C262E" },
     default: { fill: "#FFFFFF", stroke: "#D6D8E5", text: "#171923" },
@@ -414,7 +414,7 @@ function FlowchartSVG({ model }) {
             <path
               d={d}
               fill="none"
-              stroke={isBackward ? "#6658E8" : "#8E96A7"}
+              stroke={isBackward ? "#1D4ED8" : "#64748B"}
               strokeWidth="1.75"
               strokeDasharray={e.dashed || isBackward ? "5 4" : undefined}
               markerEnd="url(#rd-arrow)"
@@ -426,11 +426,11 @@ function FlowchartSVG({ model }) {
                   y={ly - 10}
                   width={pillW}
                   height={20}
-                  rx="999"
-                  fill="#EEEBFF"
-                  stroke="#DAD4FC"
+                  rx="5"
+                  fill="#EFF6FF"
+                  stroke="#BFDBFE"
                 />
-                <text x={lx} y={ly + 3.5} textAnchor="middle" fontSize="10.2" fontWeight="600" fill="#5143D9">
+                <text x={lx} y={ly + 3.5} textAnchor="middle" fontSize="10.2" fontWeight="600" fill="#1E40AF">
                   {pillLabel}
                 </text>
               </g>
@@ -502,7 +502,7 @@ function SequenceSVG({ model }) {
     >
       <defs>
         <marker id="rd-seq-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#6658E8" />
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#1D4ED8" />
         </marker>
       </defs>
 
@@ -512,7 +512,7 @@ function SequenceSVG({ model }) {
         return (
           <g key={p.id}>
             <line x1={x} y1={lineTop} x2={x} y2={lineBottom} stroke="#D6D8E5" strokeDasharray="4 4" />
-            <rect x={x - boxW / 2} y={pad} width={boxW} height={headerH - 4} rx="9" fill="#EEEBFF" stroke="#DAD4FC" />
+            <rect x={x - boxW / 2} y={pad} width={boxW} height={headerH - 4} rx="7" fill="#EFF6FF" stroke="#BFDBFE" />
             <text x={x} y={pad + 24} textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#171923">
               {label}
             </text>
@@ -535,7 +535,7 @@ function SequenceSVG({ model }) {
               y1={y}
               x2={x2}
               y2={y}
-              stroke="#6658E8"
+              stroke="#1D4ED8"
               strokeWidth="1.75"
               strokeDasharray={m.dashed ? "5 4" : undefined}
               markerEnd="url(#rd-seq-arrow)"

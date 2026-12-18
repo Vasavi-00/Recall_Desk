@@ -139,7 +139,7 @@ export function AppShell({ activeTab, onSelectTab, onQuickSearch, onAttachFiles,
               <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.15 }}>
                 <span style={{ fontSize: "0.98rem", fontWeight: 700 }}>RecallDesk</span>
                 <span style={{ fontSize: "0.67rem", fontWeight: 600, color: "var(--text-secondary)", letterSpacing: "0.01em" }}>
-                  AI Support Agent
+                  Support Memory Console
                 </span>
               </div>
             )}

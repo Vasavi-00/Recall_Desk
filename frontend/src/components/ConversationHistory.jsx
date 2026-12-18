@@ -146,7 +146,7 @@ export function ConversationHistory({ initialSearch = "", onOpenInWorkspace }) {
                     </td>
                     <td style={{ maxWidth: 220, fontWeight: 500 }}>{c.title}</td>
                     <td style={{ maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-secondary)" }}>
-                      {c.last_message || "—"}
+                      {c.last_message || "-"}
                     </td>
                     <td className="tabular" style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
                       {new Date(c.updated_at).toLocaleString()}

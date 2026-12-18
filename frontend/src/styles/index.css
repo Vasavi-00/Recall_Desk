@@ -1,22 +1,22 @@
-/* RecallDesk Premium AI SaaS Design System */
+/* RecallDesk Support Design System */
 :root {
-  --bg: #F7F8FC;
+  --bg: #F8FAFC;
   --surface: #FFFFFF;
-  --surface-subtle: #F2F3F9;
-  --surface-panel: #FAFBFD;
-  --surface-hover: #FAF9FF;
-  --user-pill-bg: #F1F2F8;
-  --navy: #141726;
-  --navy-soft: #1E2235;
+  --surface-subtle: #F1F5F9;
+  --surface-panel: #F8FAFC;
+  --surface-hover: #F1F5F9;
+  --user-pill-bg: #F1F5F9;
+  --navy: #0F172A;
+  --navy-soft: #1E293B;
 
-  --text: #171923;
-  --text-secondary: #737B8C;
-  --text-muted: #8E96A7;
+  --text: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
 
-  --accent: #6658E8;
-  --accent-hover: #5547D8;
-  --accent-light: #EEEBFF;
-  --accent-border: #DAD4FC;
+  --accent: #1D4ED8;
+  --accent-hover: #1E40AF;
+  --accent-light: #EFF6FF;
+  --accent-border: #BFDBFE;
 
   --success: #159B72;
   --success-light: #E8F7F2;
@@ -57,10 +57,10 @@
   --text-secondary: #A1AABF;
   --text-muted: #75809A;
 
-  --accent: #7F72FF;
-  --accent-hover: #9084FF;
-  --accent-light: rgba(127, 114, 255, 0.16);
-  --accent-border: rgba(127, 114, 255, 0.36);
+  --accent: #3B82F6;
+  --accent-hover: #60A5FA;
+  --accent-light: rgba(59, 130, 246, 0.16);
+  --accent-border: rgba(59, 130, 246, 0.36);
 
   --success: #22B588;
   --success-light: rgba(34, 181, 136, 0.14);
@@ -153,22 +153,12 @@ code {
   animation: spin 0.9s linear infinite;
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
 .animate-in {
-  animation: fadeIn 0.18s ease-out;
+  opacity: 1;
 }
 
-@keyframes shimmer {
-  0% { background-position: -400px 0; }
-  100% { background-position: 400px 0; }
-}
 .skeleton {
-  background: linear-gradient(90deg, #eff0f6 25%, #e5e6f0 50%, #eff0f6 75%);
-  background-size: 800px 100%;
-  animation: shimmer 1.4s infinite linear;
+  background: var(--surface-subtle);
   border-radius: var(--radius-sm);
 }
 
@@ -194,13 +184,13 @@ code {
   justify-content: center;
   gap: 8px;
   padding: 8px 15px;
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
   border: 1px solid transparent;
   font-weight: 600;
   font-size: 0.875rem;
   line-height: 1.25;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+  transition: background 0.12s ease, border-color 0.12s ease;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -215,12 +205,10 @@ code {
 .btn-primary {
   background: var(--accent);
   color: #FFFFFF;
-  box-shadow: 0 1px 2px rgba(102, 88, 232, 0.25);
+  box-shadow: var(--shadow-xs);
 }
 .btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(102, 88, 232, 0.24);
 }
 .btn-secondary {
   background: var(--surface);
@@ -261,8 +249,8 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 9px;
-  border-radius: 999px;
+  padding: 3px 8px;
+  border-radius: 5px;
   font-size: 0.74rem;
   font-weight: 600;
   border: 1px solid transparent;
@@ -308,7 +296,7 @@ code {
 .input:focus, .select:focus, .textarea:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(102, 88, 232, 0.14);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
 }
 
 /* Brand Mark */
@@ -324,13 +312,13 @@ code {
 .brand-icon {
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: 7px;
   background: var(--accent);
   color: #FFFFFF;
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  box-shadow: 0 4px 12px rgba(102, 88, 232, 0.28);
+  box-shadow: var(--shadow-xs);
 }
 
 /* Landing Page */
@@ -665,7 +653,6 @@ code {
   display: flex;
   flex-direction: column;
   max-width: 88%;
-  animation: fadeIn 0.16s ease-out;
 }
 .msg-row.customer {
   align-self: flex-end;
@@ -861,7 +848,6 @@ code {
   place-items: center;
   padding: 20px;
   z-index: 80;
-  animation: fadeIn 0.14s ease-out;
 }
 .modal-card {
   width: 100%;
@@ -898,7 +884,6 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  animation: fadeIn 0.16s ease-out;
 }
 .toast.error { background: var(--error); }
 .toast.success { background: var(--success); }
@@ -1117,7 +1102,6 @@ code {
   display: flex;
   align-items: flex-start;
   gap: 13px;
-  animation: fadeIn 0.16s ease-out;
 }
 .chatgpt-ai-avatar {
   width: 28px;
@@ -1156,7 +1140,7 @@ code {
 }
 .chatgpt-composer:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 8px 28px -6px rgba(102, 88, 232, 0.18);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
 }
 .chatgpt-textarea {
   width: 100%;
@@ -1181,7 +1165,7 @@ code {
   flex-shrink: 0;
   width: 34px;
   height: 34px;
-  border-radius: 999px;
+  border-radius: 6px;
   border: none;
   background: var(--navy);
   color: #FFFFFF;
@@ -1189,11 +1173,10 @@ code {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 0.15s ease, transform 0.12s ease;
+  transition: background 0.14s ease;
 }
 .chatgpt-send-btn:hover:not(:disabled) {
   background: var(--accent);
-  transform: translateY(-1px);
 }
 .chatgpt-send-btn:disabled {
   background: var(--border-strong);
@@ -1212,17 +1195,16 @@ code {
   min-height: 82px;
   text-align: left;
   padding: 13px 15px;
-  border-radius: 12px;
+  border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface);
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+  transition: border-color 0.14s ease, background 0.14s ease;
 }
 .starter-card:hover {
   border-color: var(--accent-border);
   background: var(--surface-hover);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
 }
 
 /* Premium Support SaaS Components */
@@ -1241,20 +1223,18 @@ code {
   flex-shrink: 0;
 }
 .guest-hero-stage {
-  background:
-    radial-gradient(70% 45% at 50% 0%, rgba(102, 88, 232, 0.08) 0%, rgba(255, 255, 255, 0) 100%),
-    var(--surface) !important;
+  background: var(--surface) !important;
 }
 .hero-pill {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 13px;
-  border-radius: 999px;
-  background: var(--accent-light);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
-  font-size: 0.76rem;
+  padding: 4px 10px;
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
   font-weight: 600;
 }
 .live-dot {
@@ -1262,21 +1242,19 @@ code {
   height: 7px;
   border-radius: 999px;
   background: var(--success);
-  box-shadow: 0 0 0 3px rgba(21, 155, 114, 0.18);
 }
 .guest-demo-card {
   text-align: left;
   padding: 10px 11px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface);
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+  transition: border-color 0.14s ease, background 0.14s ease;
 }
 .guest-demo-card:hover:not(:disabled) {
   border-color: var(--accent-border);
   background: var(--surface-hover);
-  transform: translateY(-1px);
 }
 .sidebar-guarantee-item {
   display: flex;
@@ -1287,14 +1265,14 @@ code {
 }
 .topic-chip {
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-secondary);
   font-size: 0.74rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.14s ease;
+  transition: border-color 0.14s ease, color 0.14s ease;
 }
 .topic-chip:hover {
   border-color: var(--accent-border);
@@ -1346,8 +1324,8 @@ code {
   width: 100%;
   margin-top: 18px;
   padding: 13px 15px;
-  border-radius: 14px;
-  background: #FAF9FF;
+  border-radius: 10px;
+  background: var(--surface-panel);
   border: 1px solid var(--accent-border);
   display: grid;
   gap: 9px;
@@ -1357,7 +1335,7 @@ code {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--bg);
   border: 1px solid var(--border);
   font-size: 0.74rem;
@@ -1370,7 +1348,7 @@ code {
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--bg);
   border: 1px solid var(--border);
   font-size: 0.74rem;
@@ -1384,7 +1362,7 @@ code {
   color: var(--accent);
 }
 
-/* Memory Explorer — Clean Split-Pane Workspace */
+/* Memory Explorer - Clean Split-Pane Workspace */
 .live-dot.offline {
   background: var(--warning);
   box-shadow: 0 0 0 3px rgba(217, 154, 53, 0.2);
@@ -1474,7 +1452,7 @@ code {
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-secondary);
@@ -1495,7 +1473,7 @@ code {
 .memory-pill-count {
   font-size: 0.72rem;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: 4px;
   background: rgba(23, 25, 35, 0.06);
   color: inherit;
 }
@@ -1894,7 +1872,7 @@ code {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
   padding: 8px 14px;
   font-family: inherit;
   font-size: 0.84rem;

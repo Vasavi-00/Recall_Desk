@@ -172,7 +172,7 @@ export function ResolutionDnaDashboard({ initialCustomerId = null, onOpenConvers
 
           {/* D. Next-Best Action Recommendation */}
           {nba && (
-            <div className="card" style={{ padding: 20, borderColor: nba.requires_confirmation ? "var(--warning-border)" : "var(--accent-border)", background: "#FAF9FF" }}>
+            <div className="card" style={{ padding: 20, borderColor: nba.requires_confirmation ? "var(--warning-border)" : "var(--accent-border)", background: "var(--surface-panel)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <Sparkles size={16} color="var(--accent)" />

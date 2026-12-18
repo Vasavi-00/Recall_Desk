@@ -229,7 +229,7 @@ export function CustomerTwinPage({ initialCustomerId = null, onOpenConversation 
 
               {(effort.avoid_repeating_steps || []).length > 0 && (
                 <div style={{ padding: 11, borderRadius: 9, background: "var(--error-light)", border: "1px solid var(--error-border)" }}>
-                  <div style={{ fontSize: "0.73rem", fontWeight: 700, color: "var(--error)" }}>EFFORT SHIELD — STEPS PROTECTED FROM REPETITION</div>
+                  <div style={{ fontSize: "0.73rem", fontWeight: 700, color: "var(--error)" }}>EFFORT SHIELD - STEPS PROTECTED FROM REPETITION</div>
                   <ul style={{ margin: "5px 0 0", paddingLeft: 16, fontSize: "0.8rem" }}>
                     {effort.avoid_repeating_steps.map((s, i) => <li key={i}>{s}</li>)}
                   </ul>

@@ -594,7 +594,7 @@ export function SupportWorkspace({
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              style={{ borderRadius: 999, padding: "6px 12px" }}
+              style={{ padding: "6px 12px" }}
               onClick={handleStopGeneration}
               aria-label="Stop generating"
             >
@@ -810,13 +810,13 @@ export function SupportWorkspace({
               <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center" }}>
                 <div className="hero-pill">
                   <span className="live-dot" />
-                  RecallDesk • AI Customer Support Agent
+                  RecallDesk Support Console
                 </div>
-                <h1 style={{ fontSize: "clamp(1.75rem, 2.9vw, 2.25rem)", fontWeight: 800, marginTop: 14, letterSpacing: "-0.035em", lineHeight: 1.15, color: "var(--text)" }}>
-                  Your Support. Your History. One Intelligent Assistant.
+                <h1 style={{ fontSize: "clamp(1.7rem, 2.8vw, 2.15rem)", fontWeight: 800, marginTop: 14, letterSpacing: "-0.03em", lineHeight: 1.18, color: "var(--text)" }}>
+                  Describe your issue with your ticket history intact.
                 </h1>
-                <p style={{ marginTop: 9, color: "var(--text-secondary)", fontSize: "0.98rem", maxWidth: 530, lineHeight: 1.6 }}>
-                  We remember. You don&apos;t repeat.
+                <p style={{ marginTop: 9, color: "var(--text-secondary)", fontSize: "0.95rem", maxWidth: 560, lineHeight: 1.6 }}>
+                  RecallDesk retrieves your prior troubleshooting outcomes, confirmed OS and device details, and matching Knowledge Base playbooks before suggesting the next step.
                 </p>
               </div>
               {composerBox}
@@ -965,7 +965,7 @@ export function SupportWorkspace({
                               key={rIdx}
                               type="button"
                               className="btn btn-secondary btn-sm"
-                              style={{ borderRadius: 999, padding: "5px 12px", fontSize: "0.79rem", fontWeight: 500 }}
+                              style={{ padding: "5px 12px", fontSize: "0.79rem", fontWeight: 500 }}
                               onClick={() => sendText(reply)}
                             >
                               {reply}
@@ -1157,7 +1157,6 @@ export function SupportWorkspace({
                                       type="button"
                                       disabled={submittingFb === recId}
                                       className={`btn btn-sm ${recStatus === opt.key ? "btn-primary" : "btn-secondary"}`}
-                                      style={{ borderRadius: 999 }}
                                       onClick={() => handleFeedback(recId, opt.key)}
                                     >
                                       <Icon size={12} /> {opt.label}

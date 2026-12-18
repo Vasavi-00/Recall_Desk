@@ -438,7 +438,7 @@ export function OverviewDashboard({ onNavigate, onOpenConversation }) {
                 {ov.recent_activity.slice(0, 5).map((act) => (
                   <div key={act.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: "0.82rem", borderBottom: "1px solid var(--border)", paddingBottom: 7 }}>
                     <span>
-                      <strong>{act.customer_name || "Workspace"}</strong> — {act.title}
+                      <strong>{act.customer_name || "Workspace"}</strong>: {act.title}
                     </span>
                     <span className="tabular" style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>
                       {new Date(act.timestamp).toLocaleTimeString()}
