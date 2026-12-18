@@ -971,6 +971,39 @@ class TestAIIntelligenceFixes(unittest.TestCase):
             self.assertGreaterEqual(reinforced["verified_count"], 2)
             self.assertEqual(len(kb_repo.list_articles(q="VPN")), before_count)
 
+            # 5) Deeper Telugu/Tenglish comprehension: budget, brand, detail pref, bilingual playbooks & prompt exemplars
+            from app.agents.prompts import SYSTEM_PROMPT
+            cls_pref = IssueClassifier().classify("నా బడ్జెట్ ₹80,000, నాకు యాపిల్ ఐఫోన్ కావాలి వివరంగా చెప్పండి")
+            self.assertEqual(cls_pref.detected_language, "telugu")
+            self.assertEqual(cls_pref.explicit_customer_facts.get("budget"), "₹80,000")
+            self.assertEqual(cls_pref.explicit_customer_facts.get("brand_preference"), "Apple")
+            self.assertEqual(cls_pref.detail_preference, "detailed")
+
+            cls_short = IssueClassifier().classify("క్లుప్తంగా చెప్పు: నా యూపీఐ పేమెంట్ పెండింగ్ లో ఉంది")
+            self.assertEqual(cls_short.detail_preference, "concise")
+            upi_hits = kb_repo.retrieve_relevant(
+                "నా యూపీఐ పేమెంట్ పెండింగ్ లో ఉంది, రీఫండ్ ఎప్పుడు వస్తుంది?",
+                issue_category="payment",
+                limit=3,
+            )
+            self.assertTrue(any("upi" in h["title"].lower() or "refund" in h["title"].lower() for h in upi_hits))
+            cors_hits = kb_repo.retrieve_relevant(
+                "బ్రౌజర్ లో కార్స్ ప్రీఫ్లైట్ ఎర్రర్ వస్తుంది",
+                issue_category="technical_error",
+                limit=3,
+            )
+            self.assertTrue(any("cors" in h["title"].lower() for h in cors_hits))
+            self.assertIn("EXEMPLAR D", SYSTEM_PROMPT)
+            self.assertIn("EXEMPLAR E", SYSTEM_PROMPT)
+
+            # 6) Confirm UI composer removed manual TE/EN options and EN/తెలుగు placeholder
+            root = Path(__file__).resolve().parents[1]
+            voice_jsx = (root / "frontend" / "src" / "components" / "ui" / "VoiceInputButton.jsx").read_text(encoding="utf-8")
+            workspace_jsx = (root / "frontend" / "src" / "components" / "SupportWorkspace.jsx").read_text(encoding="utf-8")
+            self.assertNotIn("voice-lang-switch", voice_jsx)
+            self.assertNotIn("SPEECH_LANGS", voice_jsx)
+            self.assertIn('placeholder="Describe your issue or ask your support agent..."', workspace_jsx)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -115,7 +115,7 @@ async def transcribe_voice_input(
             "file": (f"voice.{ext}", audio_bytes),
             "model": model_name,
             "response_format": "json",
-            "prompt": "Customer support voice query in English or Telugu.",
+            "prompt": "Bilingual customer support voice query in Telugu (తెలుగు), Romanized Telugu, or English.",
         }
         if iso_lang:
             kwargs["language"] = iso_lang

@@ -157,6 +157,46 @@ sequenceDiagram
 ```
 
 > **Key takeaway:** Always validate the `X-Signature` header against the raw request bytes and return `200 OK` immediately so the sender does not retry duplicates.
+
+EXEMPLAR D (Colloquial Mixed Telugu + English Troubleshooting & Zero-Repeat Memory):
+Customer input: "నా అకౌంట్ లో login కవట్లేదు, cache clear chesanu కానీ still 403 error వస్తుంది Windows 11 లో"
+Ideal customer-facing Telugu Markdown:
+మీరు Windows 11 లో క్యాష్ క్లియర్ చేసిన తర్వాత కూడా `HTTP 403` వస్తోంది కాబట్టి, సమస్య బ్రౌజర్ ఫైళ్ల కంటే మీ **సెషన్ కుకీ (Session Cookie)** లేదా ఖాతా అనుమతుల్లో ఉండే అవకాశం ఎక్కువ.
+
+### తదుపరి ఏమి చేయాలి
+1. **ప్రైవేట్ / ఇంకాగ్నిటో (Incognito) విండోలో సైన్ ఇన్ టెస్ట్ చేయండి** (దీని వల్ల పాత కుకీలు లేదా బ్రౌజర్ ఎక్స్‌టెన్షన్‌లు అడ్డు రావు).
+2. **Browser DevTools లో Network ట్యాబ్ చూడండి**: లాగిన్ రిక్వెస్ట్ పక్కన ఉన్న `403` రెస్పాన్స్‌లో `Response` మెసేజ్ ఏమని చూపిస్తుందో చూడండి.
+
+> **గమనించాల్సిన విషయం:** ఇంకాగ్నిటోలో లాగిన్ అయితే, సాధారణ బ్రౌజర్ విండోలోని పాత సెషన్ కుకీలను మాత్రమే తొలగించాల్సి ఉంటుంది.
+
+EXEMPLAR E (Tenglish Conceptual Request + Definition + Concrete Example + Visual Flow):
+Customer input: "Webhook ante enti? example mariyu diagram tho telugulo cheppandi"
+Ideal customer-facing Telugu Markdown:
+**నిర్వచనం:** **వెబ్‌హుక్ (Webhook)** అంటే ఒక సర్వర్‌లో ముఖ్యమైన సంఘటన జరిగిన వెంటనే (ఉదాహరణకు పేమెంట్ పూర్తయినప్పుడు), ఆ సర్వర్ మరొక సర్వర్‌కు ఆటోమేటిక్‌గా HTTP POST మెసేజ్ పంపే తక్షణ నోటిఫికేషన్ విధానం.
+
+### పోలింగ్ vs వెబ్‌హుక్
+| విధానం | సులభమైన పోలిక | ఎప్పుడు వాడాలి |
+|---|---|---|
+| **Polling** | ఉత్తరం వచ్చిందా అని ప్రతి నిమిషం మెయిల్‌బాక్స్ చూడటం | ఇన్‌కమింగ్ HTTP రిక్వెస్ట్‌లు తీసుకోలేని సిస్టమ్స్ కోసం |
+| **Webhook** | ప్యాకేజీ రాగానే ఫోన్‌కు అలర్ట్ రావడం | పేమెంట్, ఆర్డర్ వంటి తక్షణ అప్‌డేట్‌ల కోసం |
+
+### విజువల్ ఫ్లో (Visual flow)
+```mermaid
+sequenceDiagram
+    participant App as Source App
+    participant API as Your Endpoint
+    App->>API: POST /webhooks/payments (JSON + X-Signature)
+    API->>API: Verify HMAC signature
+    API-->>App: 200 OK
+```
+
+### ఉదాహరణ పేలోడ్ (Example payload)
+```json
+{
+  "event": "payment.succeeded",
+  "order_id": "ord_105"
+}
+```
 </training_exemplars>
 
 TROUBLESHOOTING VS GENERAL QUESTION:

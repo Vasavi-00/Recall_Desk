@@ -2,11 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { Loader2, Mic, Square } from "lucide-react";
 import { api } from "../../api/client";
 
-const SPEECH_LANGS = [
-  { code: "en-IN", short: "EN", label: "English" },
-  { code: "te-IN", short: "TE", label: "తెలుగు" },
-];
-
 function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -26,10 +21,6 @@ export function VoiceInputButton({
   onInterimText,
   onError,
 }) {
-  const [speechLang, setSpeechLang] = useState(() => {
-    if (typeof window === "undefined") return "en-IN";
-    return localStorage.getItem("rd_voice_lang") || "en-IN";
-  });
   const [listening, setListening] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [mode, setMode] = useState("idle"); // idle | browser | recorder
@@ -53,13 +44,6 @@ export function VoiceInputButton({
       }
     };
   }, []);
-
-  function updateLang(code) {
-    setSpeechLang(code);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("rd_voice_lang", code);
-    }
-  }
 
   function releaseMediaStream() {
     if (mediaStreamRef.current) {
@@ -112,7 +96,7 @@ export function VoiceInputButton({
           const res = await api.transcribeAudio({
             audio_base64: b64,
             mime_type: usedMime,
-            language: speechLang,
+            language: "auto",
           });
           if (res?.text && onTranscript) {
             onTranscript(res.text);
@@ -131,8 +115,7 @@ export function VoiceInputButton({
       setMode("recorder");
       setListening(true);
       if (onInterimText) {
-        const currentLabel = SPEECH_LANGS.find((l) => l.code === speechLang)?.label || speechLang;
-        onInterimText(`Recording (${currentLabel})... click Stop when done`);
+        onInterimText("Listening... click Stop when done");
       }
     } catch (err) {
       releaseMediaStream();
@@ -155,7 +138,7 @@ export function VoiceInputButton({
 
     try {
       const rec = new SpeechRec();
-      rec.lang = speechLang;
+      rec.lang = (typeof navigator !== "undefined" && navigator.language) || "en-IN";
       rec.interimResults = true;
       rec.continuous = true;
       finalSegmentsRef.current = [];
@@ -165,8 +148,7 @@ export function VoiceInputButton({
         setMode("browser");
         setListening(true);
         if (onInterimText) {
-          const currentLabel = SPEECH_LANGS.find((l) => l.code === speechLang)?.label || speechLang;
-          onInterimText(`Listening (${currentLabel})...`);
+          onInterimText("Listening...");
         }
       };
 
@@ -239,43 +221,36 @@ export function VoiceInputButton({
       }
       return;
     }
+    if (
+      enableServerFallback &&
+      typeof navigator !== "undefined" &&
+      navigator?.mediaDevices?.getUserMedia &&
+      typeof MediaRecorder !== "undefined"
+    ) {
+      startRecorderFallback();
+      return;
+    }
     startBrowserRecognition();
   }
 
   return (
-    <div className="voice-control-group" role="group" aria-label="Voice input controls">
-      <button
-        type="button"
-        className={`composer-pill-btn voice-mic-btn ${listening ? "recording" : ""}`}
-        disabled={disabled || transcribing}
-        onClick={handleToggleMic}
-        title={listening ? "Stop voice input" : "Speak in English or Telugu"}
-        aria-label={listening ? "Stop voice input" : "Start voice input"}
-      >
-        {transcribing ? (
-          <Loader2 size={12} className="spin" />
-        ) : listening ? (
-          <Square size={11} />
-        ) : (
-          <Mic size={12} />
-        )}
-        <span>{transcribing ? "Transcribing..." : listening ? "Stop mic" : "Voice"}</span>
-      </button>
-      <div className="voice-lang-switch" aria-label="Voice recognition language">
-        {SPEECH_LANGS.map((l) => (
-          <button
-            key={l.code}
-            type="button"
-            disabled={disabled || listening || transcribing}
-            className={`voice-lang-btn ${speechLang === l.code ? "active" : ""}`}
-            onClick={() => updateLang(l.code)}
-            title={`Voice input language: ${l.label}`}
-          >
-            {l.short}
-          </button>
-        ))}
-      </div>
-    </div>
+    <button
+      type="button"
+      className={`composer-pill-btn voice-mic-btn ${listening ? "recording" : ""}`}
+      disabled={disabled || transcribing}
+      onClick={handleToggleMic}
+      title={listening ? "Stop voice input" : "Speak in English or Telugu"}
+      aria-label={listening ? "Stop voice input" : "Start voice input"}
+    >
+      {transcribing ? (
+        <Loader2 size={12} className="spin" />
+      ) : listening ? (
+        <Square size={11} />
+      ) : (
+        <Mic size={12} />
+      )}
+      <span>{transcribing ? "Transcribing..." : listening ? "Stop mic" : "Voice"}</span>
+    </button>
   );
 }
 

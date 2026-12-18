@@ -322,11 +322,11 @@ def detect_communication_style(message: str, *, sentiment: str = "neutral") -> t
     else:
         tech_level = "balanced"
 
-    if any(p in low for p in ("keep it short", "brief", "short answer", "tl;dr", "quick fix")):
+    if any(p in low for p in ("keep it short", "brief", "short answer", "tl;dr", "quick fix", "క్లుప్తంగా", "చిన్నగా", "త్వరగా చెప్పు", "short ga cheppu")):
         detail_pref = "concise"
     elif sentiment in {"frustrated", "angry", "highly_frustrated"}:
         detail_pref = "concise"
-    elif any(p in low for p in ("step by step", "in detail", "detailed", "explain")):
+    elif any(p in low for p in ("step by step", "in detail", "detailed", "explain", "వివరంగా", "పూర్తిగా", "అర్థమయ్యేలా", "ఉదాహరణతో", "vivaranga", "detail ga")):
         detail_pref = "detailed"
     else:
         detail_pref = "balanced"
@@ -338,10 +338,16 @@ _BRAND_PREFERENCES = (
     ("iphone", "Apple"),
     ("macbook", "Apple"),
     ("ipad", "Apple"),
+    ("ఆపిల్", "Apple"),
+    ("యాపిల్", "Apple"),
+    ("ఐఫోన్", "Apple"),
+    ("శామ్సంగ్", "Samsung"),
     ("samsung", "Samsung"),
     ("galaxy", "Samsung"),
+    ("గూగుల్", "Google"),
     ("google pixel", "Google"),
     ("pixel", "Google"),
+    ("వన్ప్లస్", "OnePlus"),
     ("oneplus", "OnePlus"),
     ("xiaomi", "Xiaomi"),
     ("sony", "Sony"),
@@ -351,9 +357,11 @@ _BRAND_PREFERENCES = (
 )
 
 _BUDGET_RE = re.compile(
-    r"(?:budget(?:\s+(?:is|of|around|has\s+increased\s+to|increased\s+to|updated\s+to|changed\s+to|now))?|spend(?:\s+up\s+to)?|under|within|up\s*to)\s*"
+    r"(?:budget(?:\s+(?:is|of|around|has\s+increased\s+to|increased\s+to|updated\s+to|changed\s+to|now))?|"
+    r"spend(?:\s+up\s+to)?|under|within|up\s*to|బడ్జెట్|ధర(?:\s*లోపు)?|లోపు)\s*"
     r"(?:is\s+|of\s+|around\s+|about\s+|to\s+)?"
-    r"((?:₹|rs\.?|inr|\$|usd)\s*[\d,]+(?:\s*(?:k|thousand|lakh|lac))?|[\d,]+\s*(?:k|inr|rupees|dollars))",
+    r"((?:₹|rs\.?|inr|\$|usd|రూ\.?)?\s*[\d,]+(?:\s*(?:k|thousand|lakh|lac|వేల|వేలు|లక్ష|లక్షలు|రూపాయలు|rupees|inr|dollars))|"
+    r"(?:₹|rs\.?|inr|\$|usd)\s*[\d,]+)",
     re.IGNORECASE,
 )
 
@@ -368,13 +376,13 @@ def extract_customer_facts(message: str) -> Dict[str, str]:
     # Capture latest explicit budget mention if multiple appear in the same message
     budget_matches = list(_BUDGET_RE.finditer(raw))
     if budget_matches:
-        amt = " ".join(budget_matches[-1].group(1).split())
-        amt = re.sub(r"^rs\.?\s*", "₹", amt, flags=re.IGNORECASE)
+        amt = " ".join(budget_matches[-1].group(1).split()).rstrip(",.;:")
+        amt = re.sub(r"^(?:rs\.?|రూ\.?)\s*", "₹", amt, flags=re.IGNORECASE)
         amt = re.sub(r"^inr\s*", "₹", amt, flags=re.IGNORECASE)
         facts["budget"] = amt
 
     low = raw.lower()
-    if any(cue in low for cue in ("prefer", "preference", "like ", "fan of", "only use", "stick with", "want a", "looking for")):
+    if any(cue in low for cue in ("prefer", "preference", "like ", "fan of", "only use", "stick with", "want a", "looking for", "కావాలి", "ఇష్టం", "కొనాలి")):
         for token, brand in _BRAND_PREFERENCES:
             if token in low:
                 facts["brand_preference"] = brand
@@ -433,66 +441,86 @@ def extract_reported_failed_attempts(message: str) -> List[str]:
 
 _TELUGU_SCRIPT_RE = re.compile(r"[\u0C00-\u0C7F]")
 _TENGLISH_WORDS = {
-    "naku", "naaku", "naa", "nenu", "meeru", "meeku", "manamu", "manam",
-    "cheppu", "cheppandi", "chepu", "teliyadu", "telusa", "telusukovali",
-    "enduku", "endukante", "ela", "elaga", "eppudu", "ekkada", "evaru",
-    "pani", "panicheyadam", "cheyatledu", "cheyyatledu", "cheyadam",
-    "vastundi", "ostundi", "raavatledu", "ravatledu", "raaledu", "raadu",
+    "naku", "naaku", "naa", "nenu", "meeru", "meeku", "mee", "manamu", "manam", "mana",
+    "varu", "variki", "atanu", "aame", "andaru", "evaru", "evariki", "evaraina",
+    "cheppu", "cheppandi", "chepu", "teliyadu", "telusa", "telusukovali", "telusu",
+    "enduku", "endukante", "endukani", "ela", "elaga", "eppudu", "ekkada", "deniki",
+    "pani", "panicheyadam", "cheyatledu", "cheyyatledu", "cheyadam", "cheyali", "cheyyandi",
+    "vastundi", "ostundi", "raavatledu", "ravatledu", "raaledu", "raledu", "raadu",
     "ayindi", "ayyayi", "avtundi", "avuthundi", "avvaledu", "avvatledu",
     "kavatledu", "kaavatledu", "kaledu", "kale", "ledu", "leru", "levu",
-    "enti", "emiti", "yenti", "yemiti", "ardham", "ardam",
-    "udaharana", "udaaharana", "vivarinchu", "vivarinchandi",
-    "chupinchu", "chupinchandi", "inka", "alage", "undi", "unnayi", "unna",
+    "enti", "emiti", "yenti", "yemiti", "ardham", "ardam", "nirvachanam",
+    "udaharana", "udaaharana", "vivarinchu", "vivarinchandi", "vivaranga",
+    "chupinchu", "chupinchandi", "choodu", "choodandi", "vinu", "vinandi",
+    "inka", "inkoka", "alage", "alanti", "ilanti", "undi", "unnayi", "unna", "unnadi",
     "namaskaram", "namaste", "dhanyavadalu", "telugu", "telugulo",
-    "kanipistundi", "kanipinchatledu", "chesanu", "cheyali", "cheyyandi",
-    "kani", "ayina", "kuda", "gurinchi", "kosam", "valla", "valana",
-    "kavali", "kaavali", "vaddu", "avunu", "kaadu", "konchem", "chala",
-    "bagundi", "baaledu", "samasya", "dabbu", "dabbulu", "paisalu",
-    "sarigga", "malli", "asalu", "appudu", "tarvata", "mundu", "idi", "adi",
-    "marichipoya", "marichipoyanu", "poindi", "poyindi",
+    "kanipistundi", "kanipinchatledu", "chesanu", "chesam", "chesaru",
+    "kani", "ayina", "kuda", "gurinchi", "kosam", "valla", "valana", "taruvata", "tarvata", "mundu", "munduga",
+    "kavali", "kaavali", "vaddu", "avunu", "kaadu", "konchem", "chala", "thakkuva", "ekkuva",
+    "bagundi", "baaledu", "tappu", "oppu", "samasya", "dabbu", "dabbulu", "paisalu",
+    "sarigga", "malli", "asalu", "appudu", "ippudu", "ikkada", "akkada", "tvaraga", "mellaga",
+    "kotha", "paata", "pedda", "chinna", "manchi", "chedda", "prathi", "anni", "konni", "oka", "rendu",
+    "idi", "adi", "ivvu", "ivvandi", "teesuko", "teesukondi", "pampu", "pampandi", "pettandi",
+    "marchandi", "teeyandi", "aagipoindi", "aagipothundi", "modalaindi", "poorthayindi",
+    "marichipoya", "marichipoyanu", "poindi", "poyindi", "kabbatti", "ganaka", "lekapothe", "mari",
 }
 _TENGLISH_SUFFIX_RE = re.compile(
-    r"\b[a-z]+(?:atledu|aledu|avvaledu|kavatledu|ravatledu|tundi|thundi|indi|yayi|sanu|chanu|andi|kandi|gurinchi|kosam)\b",
+    r"\b[a-z]+(?:atledu|aledu|avvaledu|kavatledu|ravatledu|tundi|thundi|indi|yayi|sanu|chanu|andi|kandi|gurinchi|kosam|lo|ki|tho|valla)\b",
     re.IGNORECASE,
 )
 
 # Bilingual Telugu / Tenglish -> canonical English concept keywords so non-English queries
 # match English Knowledge Base articles, Hindsight memories, and live technical docs.
 _BILINGUAL_CONCEPT_MAP: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
-    (("పాస్‌వర్డ్", "పాస్వర్డ్", "రహస్య పదం", "password", "marichipoya", "marichipoyanu"), ("password", "reset", "login")),
-    (("లాగిన్", "సైన్ ఇన్", "ప్రవేశం", "ఖాతా ఓపెన్"), ("login", "sign in", "authentication")),
-    (("ఓటీపీ", "వెరిఫికేషన్ కోడ్", "కోడ్"), ("otp", "2fa", "verification", "code")),
-    (("క్రాష్", "ఆగిపోతుంది", "మూసివేయబడుతుంది", "పగిలిపోతుంది", "crash avtundi"), ("crash", "startup", "desktop")),
+    (("పాస్‌వర్డ్", "పాస్వర్డ్", "పాస్ వర్డ్", "రహస్య పదం", "password", "marichipoya", "marichipoyanu"), ("password", "reset", "login")),
+    (("లాగిన్", "సైన్ ఇన్", "సైన్అప్", "సైన్ అప్", "ప్రవేశం", "నమోదు"), ("login", "sign in", "authentication")),
+    (("లాగౌట్", "బయటకు"), ("logout", "sign out", "session")),
+    (("ఓటీపీ", "వెరిఫికేషన్", "వెరిఫై", "కోడ్", "టూ స్టెప్", "2ఎఫ్ఏ"), ("otp", "2fa", "mfa", "verification", "code")),
+    (("ఎస్ఎస్ఓ", "సింగిల్ సైన్ ఆన్"), ("sso", "saml", "oauth")),
+    (("క్రాష్", "ఆగిపోతుంది", "మూసివేయబడుతుంది", "పగిలిపోతుంది", "ఫ్రీజ్", "హ్యాంగ్", "crash avtundi"), ("crash", "freeze", "startup", "desktop")),
     (("సింక్", "సింక్రొనైజ్"), ("sync", "sync_state")),
-    (("రీస్టార్ట్", "పునఃప్రారంభం"), ("restart", "reboot")),
-    (("రీఇన్‌స్టాల్", "మళ్ళీ ఇన్‌స్టాల్"), ("reinstall", "install")),
-    (("పేమెంట్", "చెల్లింపు", "డబ్బులు", "కట్ అయ్యాయి", "కట్ అయింది", "dabbu", "dabbulu", "paisalu", "kat ayyayi"), ("payment", "charge", "billing")),
-    (("డబుల్", "రెండు సార్లు", "రెండుసార్లు"), ("double", "duplicate", "charge")),
-    (("రీఫండ్", "తిరిగి డబ్బు", "వాపసు"), ("refund", "billing")),
+    (("రీస్టార్ట్", "పునఃప్రారంభం", "రీబూట్"), ("restart", "reboot")),
+    (("రీఇన్‌స్టాల్", "మళ్ళీ ఇన్‌స్టాల్", "ఇన్‌స్టాల్", "అన్‌ఇన్‌స్టాల్"), ("reinstall", "install")),
+    (("అప్‌డేట్", "అప్డేట్", "వెర్షన్"), ("update", "upgrade", "version")),
+    (("పేమెంట్", "చెల్లింపు", "డబ్బులు", "కట్ అయ్యాయి", "కట్ అయింది", "డెబిట్", "dabbu", "dabbulu", "paisalu", "kat ayyayi"), ("payment", "charge", "billing", "transaction")),
+    (("యూపీఐ", "ఫోన్‌పే", "గూగుల్ పే", "పేటీఎం", "గూగుల్ పేమెంట్"), ("upi", "payment", "transaction")),
+    (("డబుల్", "రెండు సార్లు", "రెండుసార్లు", "మళ్ళీ కట్"), ("double", "duplicate", "charge")),
+    (("రీఫండ్", "తిరిగి డబ్బు", "వాపసు", "వెనక్కి"), ("refund", "billing", "pending")),
+    (("పెండింగ్", "ప్రాసెసింగ్"), ("pending", "authorization", "transaction")),
     (("కార్డు", "క్రెడిట్ కార్డు", "డెబిట్ కార్డు"), ("card", "declined", "payment")),
-    (("సర్వర్", "బ్యాకెండ్"), ("server", "api", "500")),
-    (("ప్రాక్సీ", "రివర్స్ ప్రాక్సీ"), ("proxy", "reverse proxy", "429", "headers")),
-    (("రేట్ లిమిట్", "బ్లాక్", "చాలా సార్లు"), ("429", "rate limit", "too many requests")),
-    (("కుకీ", "కుకీలు", "సెషన్"), ("cookie", "cookies", "session")),
-    (("క్యాష్", "తాత్కాలిక డేటా"), ("cache", "clear cache")),
-    (("బ్రౌజర్", "క్రోమ్", "సఫారీ", "ఫైర్‌ఫాక్స్"), ("browser", "chrome", "cookies")),
-    (("నెట్‌వర్క్", "ఇంటర్నెట్", "వైఫై", "కనెక్షన్"), ("network", "connection", "timeout")),
-    (("అప్‌లోడ్", "అప్లోడ్", "పీడీఎఫ్", "ఫైల్"), ("upload", "pdf", "file")),
+    (("ఇన్వాయిస్", "రసీదు", "బిల్లు"), ("invoice", "receipt", "billing")),
+    (("సబ్‌స్క్రిప్షన్", "ప్లాన్", "రద్దు", "క్యాన్సిల్"), ("subscription", "plan", "cancel")),
+    (("అకౌంట్", "ఖాతా", "ప్రొఫైల్", "యూజర్‌నేమ్", "సెట్టింగ్స్"), ("account", "profile", "settings")),
+    (("అనుమతి", "యాక్సెస్", "బ్లాక్", "డిసబుల్", "నిలిపివేయబడింది"), ("access", "permissions", "locked", "blocked")),
+    (("సర్వర్", "బ్యాకెండ్", "ఫ్రంట్‌ఎండ్", "ఎండ్‌పాయింట్", "ఏపీఐ"), ("server", "api", "backend", "endpoint")),
+    (("రిక్వెస్ట్", "రెస్పాన్స్", "పేలోడ్"), ("request", "response", "payload", "http")),
+    (("కార్స్", "ప్రీఫ్లైట్", "ఆప్షన్స్", "క్రాస్ ఆరిజిన్"), ("cors", "preflight", "options", "headers")),
+    (("ప్రాక్సీ", "రివర్స్ ప్రాక్సీ", "ఎంజిన్ఎక్స్", "క్లౌడ్‌ఫ్లేర్"), ("proxy", "reverse proxy", "nginx", "429", "headers")),
+    (("రేట్ లిమిట్", "చాలా సార్లు", "త్రాట్లింగ్"), ("429", "rate limit", "too many requests")),
+    (("కుకీ", "కుకీలు", "సెషన్"), ("cookie", "cookies", "session", "set-cookie")),
+    (("క్యాష్", "తాత్కాలిక డేటా", "క్లియర్"), ("cache", "clear cache")),
+    (("బ్రౌజర్", "క్రోమ్", "సఫారీ", "ఫైర్‌ఫాక్స్", "ఎడ్జ్", "ఇంకాగ్నిటో", "ప్రైవేట్ విండో"), ("browser", "chrome", "cookies", "incognito")),
+    (("నెట్‌వర్క్", "ఇంటర్నెట్", "వైఫై", "కనెక్షన్", "ఆఫ్‌లైన్", "టైమ్ అవుట్", "టైమ్‌అవుట్"), ("network", "connection", "timeout")),
+    (("వీపీఎన్", "డీఎన్ఎస్", "ఫైర్‌వాల్", "ఎస్ఎస్ఎల్", "సర్టిఫికేట్"), ("vpn", "dns", "firewall", "ssl", "tls")),
+    (("అప్‌లోడ్", "అప్లోడ్", "డౌన్‌లోడ్", "పీడీఎఫ్", "ఫైల్", "ఫోల్డర్", "ఫోటో"), ("upload", "download", "pdf", "file")),
     (("వెబ్‌హుక్", "వెబ్ హుక్"), ("webhook", "hmac", "signature")),
     (("సంతకం", "సిగ్నేచర్", "హెడర్"), ("signature", "hmac", "header")),
     (("ఓఆత్", "ఓఅత్", "పికెసిఇ"), ("oauth", "oauth2", "pkce", "token")),
     (("టోకెన్", "జెడబ్ల్యూటి"), ("token", "jwt", "auth")),
-    (("డేటాబేస్", "పోస్ట్‌గ్రెస్", "ఎస్క్యూఎల్"), ("database", "postgres", "sql", "migration")),
-    (("మెమరీ", "జ్ఞాపకం", "హిస్టరీ", "గతంలో"), ("memory", "history", "recall")),
-    (("ఆర్డర్", "వస్తువు"), ("order", "purchase")),
-    (("డెలివరీ", "షిప్పింగ్", "ప్యాకేజీ", "ట్రాకింగ్"), ("delivery", "shipping", "tracking")),
+    (("డేటాబేస్", "పోస్ట్‌గ్రెస్", "ఎస్క్యూఎల్", "మైగ్రేషన్", "టేబుల్", "క్వెరీ"), ("database", "postgres", "sql", "migration")),
+    (("మెమరీ", "జ్ఞాపకం", "హిస్టరీ", "గతంలో", "పాత టికెట్", "పాత చాట్"), ("memory", "history", "recall", "ticket")),
+    (("నోటిఫికేషన్", "ఇమెయిల్", "మెయిల్", "మెసేజ్", "అలర్ట్"), ("email", "notification", "message")),
+    (("ఆర్డర్", "వస్తువు", "కొనుగోలు"), ("order", "purchase")),
+    (("డెలివరీ", "షిప్పింగ్", "ప్యాకేజీ", "ట్రాకింగ్", "చిరునామా", "ఆలస్యం", "లేట్"), ("delivery", "shipping", "tracking", "delayed")),
     (("విండోస్", "విండోస్ 11", "విండోస్ 10"), ("windows", "windows 11")),
-    (("మ్యాక్", "మ్యాక్‌బుక్"), ("macos", "mac")),
-    (("ఆండ్రాయిడ్", "ఫోన్", "మొబైల్"), ("android", "mobile")),
-    (("ఐఫోన్", "ఐఓఎస్"), ("iphone", "ios")),
-    (("ఎర్రర్", "తప్పు", "సమస్య"), ("error", "troubleshooting")),
-    (("స్లో", "నెమ్మదిగా"), ("slow", "performance", "latency")),
-    (("డౌన్", "పని చేయడం లేదు", "పని చేయట్లేదు", "pani cheyatledu", "avvatledu", "kavatledu"), ("down", "not working", "failed")),
+    (("మ్యాక్", "మ్యాక్‌బుక్", "లైనక్స్", "ఉబుంటు"), ("macos", "linux")),
+    (("ఆండ్రాయిడ్", "ఫోన్", "మొబైల్", "లాప్‌టాప్", "కంప్యూటర్"), ("android", "mobile", "laptop")),
+    (("ఐఫోన్", "ఐఓఎస్", "ఐప్యాడ్"), ("iphone", "ios", "apple")),
+    (("తెల్ల స్క్రీన్", "ఖాళీ స్క్రీన్", "బ్లాంక్ స్క్రీన్", "ఓపెన్ కావడం లేదు", "లోడ్ కావడం లేదు"), ("blank screen", "loading", "open")),
+    (("లాగ్స్", "కన్సోల్", "స్క్రీన్‌షాట్", "ఈవెంట్ వ్యూయర్"), ("logs", "console", "screenshot", "event viewer")),
+    (("ఎర్రర్", "తప్పు", "లోపం", "సమస్య", "బగ్", "ప్రాబ్లమ్"), ("error", "bug", "troubleshooting")),
+    (("స్లో", "నెమ్మదిగా", "నెమ్మది", "లేటెన్సీ"), ("slow", "performance", "latency")),
+    (("డౌన్", "పని చేయడం లేదు", "పని చేయట్లేదు", "pani cheyatledu", "avvatledu", "kavatledu", "work avvaledu"), ("down", "not working", "failed")),
     (("గూగుల్", "ఆపిల్", "యాపిల్", "ఐఫోన్", "శామ్సంగ్"), ("google", "apple", "iphone", "samsung")),
 )
 

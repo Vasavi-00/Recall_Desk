@@ -552,7 +552,7 @@ export function SupportWorkspace({
         <textarea
           className="chatgpt-textarea"
           rows={isEmptyWelcome ? 2 : 1}
-          placeholder="Describe your issue in English or తెలుగు (or use Voice)..."
+          placeholder="Describe your issue or ask your support agent..."
           value={input}
           disabled={sending}
           onChange={(e) => setInput(e.target.value)}
