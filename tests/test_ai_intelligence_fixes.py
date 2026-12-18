@@ -689,6 +689,64 @@ class TestAIIntelligenceFixes(unittest.TestCase):
                 ("UNRESOLVED_EXISTING_ISSUE", "RECURRING_ISSUE"),
             )
 
+    def test_m_diagnostic_strategy_kb_playbooks_and_validation_cleanup(self) -> None:
+        """TEST M — Tailored diagnostic_strategy injection, prose em-dash cleanup, redundant channel guard, and seeded KB retrieval."""
+        from app.database.repositories import KnowledgeRepository
+
+        # 1) Seeded KB playbooks retrieve accurately on proxy 429 & webhook HMAC queries
+        kb = KnowledgeRepository(self.db)
+        proxy_hits = kb.retrieve_relevant("Our Nginx reverse proxy throws HTTP 429 and drops session cookies")
+        self.assertGreaterEqual(len(proxy_hits), 1)
+        self.assertEqual(proxy_hits[0]["id"], "kb_proxy_429_cookies")
+
+        webhook_hits = kb.retrieve_relevant("Webhook HMAC signature mismatch and 504 timeout retries")
+        self.assertGreaterEqual(len(webhook_hits), 1)
+        self.assertEqual(webhook_hits[0]["id"], "kb_webhook_signature_timeout")
+
+        # 2) Validator cleans prose em dashes while preserving fenced code blocks + catches redundant channel
+        val = MemoryAndResponseValidator().validate_response(
+            response_text=(
+                "The login error occurs because cookies are blocked \u2014 let's fix that now.\n\n"
+                "```bash\n# keep \u2014 inside code\necho ok\n```\n\n"
+                "Are you using the desktop app or web?"
+            ),
+            intent="followup",
+            validated_memories=ValidatedMemoryBundle(verified_facts={"channel": "desktop app"}),
+            current_message="Still failing.",
+        )
+        self.assertTrue(val.needs_regeneration)
+        self.assertIn("redundant_environment_question:channel", val.issues_detected)
+        self.assertNotIn("blocked \u2014", val.cleaned_text)
+        self.assertIn("# keep \u2014 inside code", val.cleaned_text)
+
+        # 3) Diagnostic strategy is injected into the LLM prompt when 2+ failed attempts exist
+        app, state = self._app(
+            [
+                {
+                    "customer_message": "Skipped restart and reinstall. Launch with --disable-sync next.",
+                    "issue_category": "technical_error",
+                    "is_troubleshooting": True,
+                    "recommended_action": "Launch desktop executable with --disable-sync",
+                    "reason_for_recommendation": "KB + Layer-2 isolation",
+                    "confidence": "high",
+                }
+            ]
+        )
+        with TestClient(app) as client:
+            sarah_h = self._login(client, "sarah.lee@example.com", "RecallDemoUser1!")
+            r = client.post(
+                "/api/chat/message",
+                headers=sarah_h,
+                json={
+                    "message": "Desktop sync keeps crashing on Windows 11. Already tried restarting and reinstalling, both failed."
+                },
+            )
+            self.assertEqual(r.status_code, 200)
+            prompt_txt = state["prompts"][0][1]["content"]
+            self.assertIn("DIAGNOSTIC STRATEGY:", prompt_txt)
+            self.assertIn("Layer-2 isolation", prompt_txt)
+            self.assertIn("kb_desktop_sync_lock", prompt_txt)
+
 
 if __name__ == "__main__":
     unittest.main()

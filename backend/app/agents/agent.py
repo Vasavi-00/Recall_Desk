@@ -494,6 +494,7 @@ class SupportAgent:
             followup_context_note=followup_context_note,
             system_or_ticket_snapshot=system_or_ticket_snapshot,
             knowledge_base_context=kb_context_text,
+            diagnostic_strategy=plan.diagnostic_strategy,
         )
         return [
             {"role": "system", "content": SYSTEM_PROMPT},

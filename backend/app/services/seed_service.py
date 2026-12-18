@@ -66,6 +66,58 @@ _DEFAULT_KB_ARTICLES = [
         ],
         "summary": "Verification checklist for checkout declines and authorization holds.",
     },
+    {
+        "id": "kb_proxy_429_cookies",
+        "title": "Fixing HTTP 429 Rate Limits and Session Cookie Drops Behind a Reverse Proxy",
+        "category": "authentication",
+        "product_version": "Web / Proxy",
+        "symptom_keywords": ["429", "proxy", "nginx", "cloudflare", "apache", "cookie", "session", "rate limit", "too many requests"],
+        "steps": [
+            "Ensure the proxy sets X-Forwarded-For, X-Real-IP, X-Forwarded-Proto, and Host headers so rate limits track real client IPs instead of the shared proxy IP.",
+            "Confirm ProxyPassReverseCookieDomain / proxy cookie forwarding preserves SameSite, Secure, and HttpOnly attributes without rewriting the domain.",
+            "Verify whether an upstream CDN or WAF edge rule is throttling /login bursts separately from the application server.",
+        ],
+        "summary": "Isolates shared-IP 429 throttling and stripped Set-Cookie headers across Nginx, Apache, HAProxy, and Cloudflare reverse proxies.",
+    },
+    {
+        "id": "kb_mfa_time_skew",
+        "title": "Resolving 2FA / TOTP Code Rejections When Password Reset Already Failed",
+        "category": "authentication",
+        "product_version": "All",
+        "symptom_keywords": ["2fa", "mfa", "totp", "authenticator", "otp", "expired", "locked", "sso", "verification code"],
+        "steps": [
+            "Check device OS time synchronization (NTP automatic date and time); TOTP codes fail silently if clock drift exceeds 30 seconds.",
+            "Confirm whether single-use recovery/backup codes succeed to separate authenticator clock drift from account/SSO lockouts.",
+            "Capture the exact login screen error code or SSO assertion status before requesting an MFA reset.",
+        ],
+        "summary": "Separates TOTP clock drift from enterprise SSO policy lockouts without repeating password resets.",
+    },
+    {
+        "id": "kb_desktop_sync_lock",
+        "title": "Recovering Desktop Startup Crashes Caused by Locked Background Sync State",
+        "category": "technical_error",
+        "product_version": "2.4.x",
+        "symptom_keywords": ["sync", "crash", "lock", "startup", "freeze", "localappdata", "cache", "reinstall", "safe mode"],
+        "steps": [
+            "Launch the desktop executable once with --disable-sync (or --safe-mode) to isolate whether background indexing or plugins trigger termination.",
+            "Inspect %LOCALAPPDATA%\\RecallDesk or the app profile directory for stale .lock files in sync_state.json when reinstalling did not help.",
+            "Capture the Faulting module name and Exception code from Windows Event Viewer -> Application Logs if the crash persists.",
+        ],
+        "summary": "Layer-2 recovery steps when restarting and reinstalling did not stop a startup sync crash.",
+    },
+    {
+        "id": "kb_webhook_signature_timeout",
+        "title": "Debugging Webhook HMAC Signature Mismatches and Timeout Retries",
+        "category": "technical_error",
+        "product_version": "API v2+",
+        "symptom_keywords": ["webhook", "hmac", "signature", "timeout", "504", "retry", "json", "payload", "raw body"],
+        "steps": [
+            "Verify the HMAC SHA-256 signature against the exact raw unparsed request bytes before JSON deserialization or whitespace formatting.",
+            "Return HTTP 200 immediately upon signature verification and enqueue heavy processing asynchronously to prevent 504 timeout retries.",
+            "Confirm webhook endpoint secret rotation matches the active environment rather than an older staging secret.",
+        ],
+        "summary": "Checklist for signature verification mismatches and timeout retry loops on webhook consumers.",
+    },
 ]
 
 

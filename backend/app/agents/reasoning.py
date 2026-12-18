@@ -32,6 +32,7 @@ class TroubleshootingPlan(BaseModel):
     reflection_reason: str | None = None
     escalation_recommended: bool = False
     escalation_reason: str | None = None
+    diagnostic_strategy: str | None = None
 
 
 def _normalize_phrase(text: str) -> str:
@@ -118,6 +119,36 @@ class TroubleshootingReasoner:
             escalation_recommended = True
             escalation_reason = "Customer requested escalation after multiple confirmed failed attempts."
 
+        strategy_notes: List[str] = []
+        if temp_successes:
+            strategy_notes.append(
+                "A prior fix only worked temporarily and the issue relapsed. Do NOT repeat short-term symptom clears; target persistent root causes such as token TTL, locked cache files, or background sync triggers."
+            )
+        if len(blocked) >= 2:
+            strategy_notes.append(
+                "Two or more basic fixes are already confirmed failed. Skip surface checks (restarts, basic cache clears, password resets) and jump straight to Layer-2 isolation (Safe Mode, clean browser/network test, or exact log/error code capture)."
+            )
+        elif len(blocked) == 1:
+            strategy_notes.append(
+                "Acknowledge the prior failed step in one natural clause and pivot immediately to an independent causal layer."
+            )
+        if escalation_recommended:
+            strategy_notes.append(
+                "Give at most one low-friction diagnostic check AND summarize failed steps concisely so a human specialist can take over cleanly."
+            )
+        if constraints:
+            strategy_notes.append(
+                f"Strictly respect customer constraints: {'; '.join(constraints[:3])}."
+            )
+        if classification.technical_level == "beginner":
+            strategy_notes.append(
+                "Explain any technical cause in simple everyday language first before giving numbered UI steps."
+            )
+        elif classification.technical_level == "advanced":
+            strategy_notes.append(
+                "Lead with the precise technical mechanism, flags/commands in fenced code blocks, and exact log verification criteria."
+            )
+
         return TroubleshootingPlan(
             blocked_failed_solutions=blocked,
             prior_successful_solutions=successes,
@@ -137,6 +168,7 @@ class TroubleshootingReasoner:
             reflection_reason=reflection_reason,
             escalation_recommended=escalation_recommended,
             escalation_reason=escalation_reason,
+            diagnostic_strategy=" ".join(strategy_notes) if strategy_notes else None,
         )
 
     @staticmethod

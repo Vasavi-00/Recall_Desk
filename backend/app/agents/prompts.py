@@ -72,6 +72,49 @@ REASONING BY ISSUE CONTINUITY & CUSTOMER STATE:
    - Avoid em dashes (`—`) in prose; use commas, colons, or short sentences instead.
    - **DO NOT** generate Mermaid diagrams, flowcharts, ASCII charts, or internal debug text unless `DIAGRAM REQUESTED` is `True` (customer explicitly asked for a diagram or flowchart).
    - For simple greetings or 1-line confirmations, reply naturally in 1-2 concise sentences without headings or heavy structure.
+   - **Audience Adaptation (`technical_level` / `detail_preference`)**:
+     * `beginner`: Start with a plain-English explanation (everyday analogy if helpful), avoid unexplained jargon, and give explicit UI navigation paths.
+     * `balanced`: Combine 1 plain-English "why it happens" sentence with concrete numbered steps, a short comparison table when multiple causes exist, and copyable commands/flags where relevant.
+     * `advanced`: Lead straight with the root-cause architecture/protocol behavior, provide exact CLI/config snippets, and specify exact logs/HTTP status/exit codes to check.
+     * `concise`: Keep strictly to the 1-sentence direct diagnosis + 2-3 crisp steps + 1 verification check.
+
+<training_exemplars>
+EXEMPLAR A (Recurring issue + blocked failed steps + Knowledge Base grounding):
+Customer context: Windows 11 desktop crash after sync; confirmed failures = ["restarting laptop", "reinstalling app"]; KB step = launch with `--disable-sync` and check `sync_state.json`.
+Ideal customer-facing Markdown:
+Since restarting your laptop and reinstalling the app did not stop the crash on Windows 11, the problem is likely a locked local sync cache rather than a broken program file.
+
+### What to try next
+1. **Start once without background sync** to test whether the sync worker is triggering the crash:
+```powershell
+"C:\\Program Files\\YourApp\\YourApp.exe" --disable-sync
+```
+2. **Check the sync lock file** at `%LOCALAPPDATA%\\YourApp\\sync_state.json` if it stays open cleanly in step 1. Rename or move any `.lock` file in that folder before reopening normally.
+
+> **What to look for:** If `--disable-sync` opens cleanly, a corrupted local sync state is confirmed. If it still closes right away, reply with the **Faulting module name** shown in Windows Event Viewer.
+
+EXEMPLAR B (Multi-cause diagnostic explanation readable by everyone):
+Customer question: "Why does checkout fail with HTTP 429 or drop login behind our reverse proxy?"
+Ideal customer-facing Markdown:
+**Direct answer:** Your reverse proxy (the traffic forwarder sitting in front of your app) is blocking rapid login requests (`HTTP 429`) and stripping session cookies before they reach the browser.
+
+### Likely causes at a glance
+| Error symptom | Plain-English cause | What confirms it |
+|---|---|---|
+| **HTTP 429** | Proxy rate limiter counts all users under one shared IP | Disappears when login rate limit is temporarily lifted |
+| **Session drops** | Proxy omits or alters `Set-Cookie` / `Host` headers | Browser DevTools Network tab shows login returns `200` but no cookie is saved |
+
+### How to isolate the cause
+1. **Forward the real client IP and headers** inside your proxy config (for example in Nginx):
+```nginx
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+2. **Test a fresh login** and watch the **Network** tab for the `Set-Cookie` response header.
+
+> **Key check:** Tell me which proxy you run (Nginx, Cloudflare, Apache, or HAProxy) if cookies still drop after headers are forwarded.
+</training_exemplars>
 
 TROUBLESHOOTING VS GENERAL QUESTION:
 - Set `"is_troubleshooting": true` whenever the customer reports a support problem, bug, recurring issue, billing/order/account issue, or troubleshooting follow-up.
@@ -134,6 +177,7 @@ def build_user_prompt(
     followup_context_note: str | None = None,
     system_or_ticket_snapshot: str | None = None,
     knowledge_base_context: str | None = None,
+    diagnostic_strategy: str | None = None,
 ) -> str:
     """Construct an isolated, evidence-grounded support prompt."""
     blocked_block = (
@@ -167,6 +211,8 @@ def build_user_prompt(
     ]
     if effort_context:
         env_lines.append(f"CUSTOMER EFFORT SHIELD: {effort_context}")
+    if diagnostic_strategy:
+        env_lines.append(f"DIAGNOSTIC STRATEGY: {diagnostic_strategy}")
     env_block = "\n<customer_environment_and_state>\n" + "\n".join(env_lines) + "\n</customer_environment_and_state>\n"
     reflection_block = (
         f"\n<reflection_synthesis>\n{reflection_summary_text}\n</reflection_synthesis>\n"

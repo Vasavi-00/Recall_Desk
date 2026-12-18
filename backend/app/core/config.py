@@ -58,7 +58,7 @@ class Settings(BaseModel):
         default_factory=lambda: float(os.getenv("GROQ_TEMPERATURE", "0.25"))
     )
     groq_max_tokens: int = Field(
-        default_factory=lambda: int(os.getenv("GROQ_MAX_TOKENS", "4096"))
+        default_factory=lambda: int(os.getenv("GROQ_MAX_TOKENS", "2400"))
     )
 
     # Hindsight memory configuration
@@ -73,7 +73,7 @@ class Settings(BaseModel):
         default_factory=lambda: int(os.getenv("HINDSIGHT_MAX_RETRIES", "2"))
     )
     hindsight_recall_max_tokens: int = Field(
-        default_factory=lambda: int(os.getenv("HINDSIGHT_RECALL_MAX_TOKENS", "2048"))
+        default_factory=lambda: int(os.getenv("HINDSIGHT_RECALL_MAX_TOKENS", "1400"))
     )
 
     # Database configuration

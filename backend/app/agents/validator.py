@@ -256,6 +256,7 @@ class MemoryAndResponseValidator:
                 ("os", re.compile(r"\b(?:which|what)\s+(?:operating\s+system|os)\b|\bare\s+you\s+on\s+windows\s+or\s+mac\b", re.IGNORECASE)),
                 ("browser", re.compile(r"\b(?:which|what)\s+browser(?:\s+are\s+you\s+using)?\b", re.IGNORECASE)),
                 ("device", re.compile(r"\b(?:which|what)\s+device(?:\s+are\s+you\s+using)?\b", re.IGNORECASE)),
+                ("channel", re.compile(r"\b(?:desktop\s+app\s+or\s+web|web\s+or\s+mobile\s+app|which\s+platform)\b", re.IGNORECASE)),
             ]
             for env_key, pat in redundant_env_checks:
                 if vf.get(env_key) and pat.search(text):
@@ -265,6 +266,13 @@ class MemoryAndResponseValidator:
                         f"The customer's {env_key} is already verified as '{vf[env_key]}'. "
                         f"Do NOT ask which {env_key} they are using; reference '{vf[env_key]}' directly instead."
                     )
+
+        # 4) Clean stray Unicode em dashes outside fenced code blocks for clean natural prose
+        if "\u2014" in text:
+            parts = text.split("```")
+            for idx in range(0, len(parts), 2):
+                parts[idx] = re.sub(r"\s*\u2014\s*", ", ", parts[idx])
+            text = "```".join(parts)
 
         return ResponseValidationResult(
             cleaned_text=text.strip(),

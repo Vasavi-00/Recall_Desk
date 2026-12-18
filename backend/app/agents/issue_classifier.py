@@ -343,8 +343,9 @@ def extract_customer_facts(message: str) -> Dict[str, str]:
 _TRIED_FAILURE_PATTERNS = (
     re.compile(
         r"\b(?:i\s+)?(?:already\s+)?tried\s+([^.!?\n]{3,140}?)"
-        r"(?:,?\s*(?:and\s+)?(?:neither|nothing|none\s+of\s+(?:them|those)|it|that|this)\s+"
-        r"(?:worked|helped|fixed\s+it|resolved\s+it)|,?\s*(?:without\s+success|but\s+it\s+(?:still|didn'?t|did\s+not)))",
+        r"(?:,?\s*(?:and\s+)?(?:neither|both|nothing|none\s+of\s+(?:them|those)|it|that|this)\s+"
+        r"(?:worked|helped|failed|didn'?t\s+(?:work|help|fix)|did\s+not\s+(?:work|help|fix)|fixed\s+it|resolved\s+it)"
+        r"|,?\s*(?:without\s+(?:success|luck)|but\s+it\s+(?:still|didn'?t|did\s+not)))",
         re.IGNORECASE,
     ),
     re.compile(
