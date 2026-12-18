@@ -84,7 +84,7 @@ export function LandingPage({ onGetStarted, onSignIn, onOpenPrivacy, onOpenTerms
               Create Workspace <ArrowRight size={16} />
             </button>
             <button type="button" className="btn btn-secondary btn-lg" onClick={onSignIn}>
-              Explore Demo Accounts
+              Sign In to Workspace
             </button>
           </div>
         </div>

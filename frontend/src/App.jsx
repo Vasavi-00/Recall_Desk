@@ -6,7 +6,6 @@ import {
   LogIn,
   Menu,
   MessageSquare,
-  Play,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -86,20 +85,6 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
     setAuthModal("login");
   }
 
-  async function quickDemoSignIn(demoEmail, demoPass, label) {
-    setBusy(true);
-    setAuthError("");
-    try {
-      await login(demoEmail, demoPass);
-      addToast(`Signed in as ${label}`, "success");
-      if (pendingPrompt) onStartedWithPrompt(pendingPrompt);
-    } catch (err) {
-      setAuthError(err.message || "Demo sign-in failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handleModalAuth(e) {
     e.preventDefault();
     setBusy(true);
@@ -152,45 +137,15 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
           type="button"
           className="btn btn-primary"
           style={{ marginTop: 14, justifyContent: "flex-start" }}
-          onClick={() => setDraft("")}
+          onClick={() => {
+            setDraft("");
+            setGuestMenuOpen(false);
+          }}
         >
           <MessageSquare size={15} /> New support chat
         </button>
 
-        <div className="sidebar-group-label" style={{ marginTop: 16 }}>Instant Live Demos</div>
-        <div style={{ display: "grid", gap: 6 }}>
-          <button
-            type="button"
-            className="guest-demo-card"
-            disabled={busy}
-            onClick={() => quickDemoSignIn("sarah.lee@example.com", "RecallDemoUser1!", "Sarah Lee")}
-          >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-              <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text)" }}>Sarah Lee</span>
-              <span className="badge badge-accent" style={{ fontSize: "0.65rem", padding: "1px 6px" }}>Returning</span>
-            </div>
-            <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)", marginTop: 2 }}>
-              Has prior login tickets & failed password reset history
-            </div>
-          </button>
-
-          <button
-            type="button"
-            className="guest-demo-card"
-            disabled={busy}
-            onClick={() => quickDemoSignIn("admin@recalldesk.ai", "RecallDemoAdmin1!", "RecallDesk Admin")}
-          >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-              <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text)" }}>Support Admin</span>
-              <span className="badge badge-neutral" style={{ fontSize: "0.65rem", padding: "1px 6px" }}>Analytics</span>
-            </div>
-            <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)", marginTop: 2 }}>
-              Full customer directory, insights & AI intelligence center
-            </div>
-          </button>
-        </div>
-
-        <div style={{ marginTop: 16, padding: 12, borderRadius: 12, background: "var(--surface)", border: "1px solid var(--border)", display: "grid", gap: 7 }}>
+        <div style={{ marginTop: 16, padding: 12, borderRadius: 10, background: "var(--surface)", border: "1px solid var(--border)", display: "grid", gap: 7 }}>
           <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--text)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
             Support Guarantees
           </div>
@@ -250,14 +205,6 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
               onClick={() => setShowTour(true)}
             >
               How it works
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm hide-xs"
-              onClick={() => quickDemoSignIn("sarah.lee@example.com", "RecallDemoUser1!", "Sarah Lee")}
-              disabled={busy}
-            >
-              <Play size={13} color="var(--accent)" /> Try Sarah Lee Demo
             </button>
             <button
               type="button"
@@ -391,13 +338,12 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                disabled={busy}
                 onClick={() => {
                   setShowTour(false);
-                  quickDemoSignIn("sarah.lee@example.com", "RecallDemoUser1!", "Sarah Lee");
+                  onOpenAuth("register");
                 }}
               >
-                <Play size={13} /> Try Sarah Lee Demo
+                Create Account
               </button>
             </div>
           </div>
@@ -420,29 +366,6 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
                 <strong>Ready to send:</strong> "{pendingPrompt}"
               </div>
             )}
-
-            <div style={{ display: "grid", gap: 8, marginBottom: 14 }}>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={busy}
-                onClick={() => quickDemoSignIn("sarah.lee@example.com", "RecallDemoUser1!", "Sarah Lee")}
-              >
-                <Play size={14} /> Instant Demo: Continue as Sarah Lee
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={busy}
-                onClick={() => quickDemoSignIn("admin@recalldesk.ai", "RecallDemoAdmin1!", "RecallDesk Admin")}
-              >
-                Continue as Support Admin
-              </button>
-            </div>
-
-            <div style={{ textAlign: "center", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: 12 }}>
-              or {authModal === "register" ? "register" : "sign in"} with email
-            </div>
 
             <form onSubmit={handleModalAuth} style={{ display: "grid", gap: 10 }}>
               {authModal === "register" && (
@@ -471,7 +394,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
                 required
               />
               {authError && <div style={{ fontSize: "0.8rem", color: "var(--error)" }}>{authError}</div>}
-              <button type="submit" className="btn btn-secondary" disabled={busy}>
+              <button type="submit" className="btn btn-primary" disabled={busy}>
                 {busy ? "Signing in..." : authModal === "register" ? "Create Account & Send" : "Log in & Send"}
               </button>
             </form>

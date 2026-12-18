@@ -3,30 +3,6 @@ import { ArrowLeft, Brain, CheckCircle2, Eye, EyeOff, Lock, Mail, ShieldCheck, U
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 
-const DEMO_ACCOUNTS = [
-  {
-    name: "RecallDesk Admin",
-    role: "Support Workspace Lead",
-    detail: "Support Chat, Customers, Memory Explorer & BI",
-    email: "admin@recalldesk.ai",
-    password: "RecallDemoAdmin1!",
-  },
-  {
-    name: "Sarah Lee",
-    role: "Returning Customer",
-    detail: "Login troubleshooting history & verified password-reset failure",
-    email: "sarah.lee@example.com",
-    password: "RecallDemoUser1!",
-  },
-  {
-    name: "Alex Morgan",
-    role: "Enterprise Customer",
-    detail: "Technical PDF upload history",
-    email: "alex.morgan@example.com",
-    password: "RecallDemoUser1!",
-  },
-];
-
 export function AuthPage({ initialMode = "login", onBack, onOpenPrivacy, onOpenTerms }) {
   const { login, register } = useAuth();
   const { addToast } = useToast();
@@ -53,22 +29,6 @@ export function AuthPage({ initialMode = "login", onBack, onOpenPrivacy, onOpenT
       }
     } catch (err) {
       setError(err.message || "Authentication failed");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleDemoSignIn(account) {
-    setMode("login");
-    setEmail(account.email);
-    setPassword(account.password);
-    setError("");
-    setLoading(true);
-    try {
-      await login(account.email, account.password);
-      addToast(`Signed in as ${account.name}`, "success");
-    } catch (err) {
-      setError(err.message || "Demo sign-in failed");
     } finally {
       setLoading(false);
     }
@@ -111,14 +71,21 @@ export function AuthPage({ initialMode = "login", onBack, onOpenPrivacy, onOpenT
       </div>
 
       <div className="auth-form-pane">
-        <div className="card-elevated auth-card animate-in">
+        <div className="card-elevated auth-card">
+          <div className="mobile-auth-brand">
+            <div className="brand-icon" style={{ width: 28, height: 28 }}>
+              <Brain size={15} />
+            </div>
+            <strong>RecallDesk</strong>
+          </div>
+
           <button type="button" className="btn btn-ghost btn-sm" onClick={onBack} style={{ marginBottom: 12, paddingLeft: 4 }}>
             <ArrowLeft size={14} /> Back to Chat
           </button>
 
           <h2 style={{ fontSize: "1.4rem" }}>{mode === "login" ? "Sign in to RecallDesk" : "Create your account"}</h2>
           <p style={{ color: "var(--text-secondary)", fontSize: "0.86rem", marginTop: 4 }}>
-            {mode === "login" ? "Enter your credentials or choose a demo workspace below." : "Initialize your isolated customer support profile."}
+            {mode === "login" ? "Enter your account email and password to continue." : "Initialize your isolated customer support profile."}
           </p>
 
           <div className="auth-tabs" role="tablist">
@@ -168,24 +135,7 @@ export function AuthPage({ initialMode = "login", onBack, onOpenPrivacy, onOpenT
             </button>
           </form>
 
-          <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid var(--border)" }}>
-            <div style={{ fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.05em", color: "var(--text-muted)", marginBottom: 8 }}>
-              DEMO WORKSPACES
-            </div>
-            <div style={{ display: "grid", gap: 8 }}>
-              {DEMO_ACCOUNTS.map((acct) => (
-                <button key={acct.email} type="button" disabled={loading} onClick={() => handleDemoSignIn(acct)} className="btn btn-secondary" style={{ width: "100%", justifyContent: "space-between", padding: "9px 12px", textAlign: "left", gap: 10 }}>
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: "0.84rem", fontWeight: 700 }}>{acct.name}</div>
-                    <div style={{ fontSize: "0.74rem", fontWeight: 400, color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{acct.detail}</div>
-                  </div>
-                  <span className="badge badge-accent" style={{ flexShrink: 0 }}>{acct.role}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div style={{ marginTop: 18, paddingTop: 12, borderTop: "1px solid var(--border)", display: "flex", justifyContent: "center", gap: 16, fontSize: "0.76rem", color: "var(--text-muted)" }}>
+          <div style={{ marginTop: 20, paddingTop: 14, borderTop: "1px solid var(--border)", display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 16, fontSize: "0.78rem", color: "var(--text-muted)" }}>
             <a href="/privacy" onClick={(e) => { if (onOpenPrivacy) { e.preventDefault(); onOpenPrivacy(); } }} style={{ color: "inherit", textDecoration: "none" }}>Privacy Policy</a>
             <a href="/terms" onClick={(e) => { if (onOpenTerms) { e.preventDefault(); onOpenTerms(); } }} style={{ color: "inherit", textDecoration: "none" }}>Terms &amp; Conditions</a>
           </div>

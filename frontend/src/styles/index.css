@@ -383,26 +383,44 @@ code {
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
-  grid-template-columns: 1.05fr 1fr;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  width: 100%;
 }
 .auth-showcase {
   background: var(--navy);
   color: #FFFFFF;
-  padding: 48px;
+  padding: clamp(28px, 4vw, 48px);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  min-width: 0;
 }
 .auth-form-pane {
-  display: grid;
-  place-items: center;
-  padding: 32px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 20px;
   background: var(--bg);
+  min-width: 0;
+  width: 100%;
+  overflow-y: auto;
 }
 .auth-card {
   width: 100%;
-  max-width: 460px;
-  padding: 32px;
+  max-width: 440px;
+  padding: 28px;
+  margin: auto 0;
+  min-width: 0;
+}
+.mobile-auth-brand {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 1rem;
 }
 .auth-tabs {
   display: grid;
@@ -1658,6 +1676,7 @@ code {
     position: static;
   }
   .auth-showcase { display: none; }
+  .mobile-auth-brand { display: flex; }
   .kpi-grid-4, .kpi-grid-6, .feature-grid, .step-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1696,14 +1715,14 @@ code {
     display: flex;
     position: fixed;
     inset: 0 auto 0 0;
-    width: min(84vw, 276px);
+    width: min(86vw, 284px);
     z-index: 70;
     box-shadow: var(--shadow-lg);
   }
   .mobile-menu-btn {
     display: inline-flex;
   }
-  .kpi-grid-4, .kpi-grid-6, .feature-grid, .step-grid, .starter-grid, .capability-strip {
+  .kpi-grid-4, .kpi-grid-6, .feature-grid, .step-grid, .starter-grid, .capability-strip, .two-col, .grid-2-col {
     grid-template-columns: 1fr;
   }
   .chatgpt-user-pill {
@@ -1724,11 +1743,17 @@ code {
     flex-wrap: wrap;
   }
   .hero-section {
-    padding: 36px 16px 32px;
-    gap: 28px;
+    padding: 32px 16px 28px;
+    gap: 24px;
   }
   .section-container {
-    padding: 32px 16px;
+    padding: 28px 16px;
+  }
+  .auth-form-pane {
+    padding: 18px 14px;
+  }
+  .auth-card {
+    padding: 22px 18px;
   }
   .memory-bar-left {
     min-width: 0;
@@ -1755,10 +1780,12 @@ code {
   }
   .chatgpt-topbar {
     padding: 10px 12px;
+    gap: 8px;
     flex-wrap: wrap;
   }
   .guest-chat-center {
-    padding: 20px 14px;
+    padding: 18px 12px;
+    align-items: flex-start;
   }
   .chatgpt-subbar {
     padding: 8px 12px;
@@ -1766,30 +1793,37 @@ code {
   .chatgpt-scroll {
     padding: 14px 12px 12px;
   }
+  .chatgpt-ai-avatar {
+    display: none;
+  }
+  .markdown-body {
+    font-size: 0.92rem;
+  }
   .chatgpt-composer-wrap {
     padding: 8px 12px 12px;
   }
   .chatgpt-composer {
-    border-radius: 18px;
+    border-radius: 16px;
     padding: 10px 12px 8px;
   }
   .chatgpt-ai-row {
-    gap: 9px;
+    gap: 8px;
   }
   .msg-bubble {
     padding: 11px 13px;
   }
   .auth-form-pane {
-    padding: 20px 14px;
+    padding: 14px 12px;
   }
   .auth-card {
-    padding: 20px 18px;
+    padding: 18px 15px;
+    box-shadow: var(--shadow-sm);
   }
   .modal-backdrop {
-    padding: 12px;
+    padding: 10px;
   }
   .modal-card {
-    padding: 18px;
+    padding: 16px;
   }
   .toast-stack {
     left: 12px;
