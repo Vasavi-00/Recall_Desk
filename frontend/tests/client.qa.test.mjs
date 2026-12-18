@@ -136,12 +136,15 @@ test("QA-FE-04: dashboard and intelligence API client methods pass exact query p
     await api.simulateActions({ customerId: "cust_1", issueText: "login error" });
     await api.createEscalation({ conversation_id: "conv_1", reason: "Need specialist" });
     await api.listKnowledge({ q: "OAuth", category: "authentication" });
+    await api.transcribeAudio({ audio_base64: "AAAA", mime_type: "audio/webm", language: "te-IN" });
 
     assert.equal(seen[0].url, "/api/analytics/workspace-overview?days=7");
     assert.equal(seen[1].url, "/api/promises?customer_id=cust_1&status=OVERDUE");
     assert.equal(seen[2].url, "/api/simulator/evaluate?customer_id=cust_1&issue_text=login+error");
     assert.equal(seen[3].method, "POST");
     assert.equal(seen[4].url, "/api/knowledge?q=OAuth&category=authentication");
+    assert.equal(seen[5].url, "/api/chat/transcribe");
+    assert.equal(seen[5].method, "POST");
   } finally {
     globalThis.fetch = origFetch;
   }

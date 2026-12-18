@@ -1640,6 +1640,49 @@ code {
   border-color: var(--accent-border);
   color: var(--accent);
 }
+.voice-control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.voice-mic-btn.recording {
+  background: var(--error-light);
+  border-color: var(--error-border);
+  color: var(--error);
+}
+.voice-lang-switch {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+.voice-lang-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.voice-lang-btn.active {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: var(--shadow-xs);
+}
+.voice-live-bar {
+  font-size: 0.76rem;
+  color: var(--accent);
+  background: var(--accent-light);
+  border: 1px solid var(--accent-border);
+  border-radius: 6px;
+  padding: 4px 9px;
+}
 
 /* Memory Explorer - Clean Split-Pane Workspace */
 .live-dot.offline {

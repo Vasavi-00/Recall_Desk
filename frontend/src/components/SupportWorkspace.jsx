@@ -34,6 +34,7 @@ import { useToast } from "../context/ToastContext";
 import { EmptyState, LoadingSkeleton, OutcomeBadge } from "./ui/Primitives";
 import { MarkdownMessage } from "./ui/MarkdownMessage";
 import { AttachmentChipList, AttachmentPicker, formatAttachmentsForPrompt } from "./ui/AttachmentPicker";
+import { VoiceInputButton } from "./ui/VoiceInputButton";
 
 const FEEDBACK_OPTIONS = [
   { key: "not_tried", label: "Not tried yet", icon: HelpCircle },
@@ -115,6 +116,7 @@ export function SupportWorkspace({
   const [copiedMsgId, setCopiedMsgId] = useState(null);
   const [editingMsgId, setEditingMsgId] = useState(null);
   const [editDraft, setEditDraft] = useState("");
+  const [voiceStatus, setVoiceStatus] = useState("");
   const [error, setError] = useState("");
 
   // Memory state
@@ -550,7 +552,7 @@ export function SupportWorkspace({
         <textarea
           className="chatgpt-textarea"
           rows={isEmptyWelcome ? 2 : 1}
-          placeholder="Describe your issue or ask your support agent..."
+          placeholder="Describe your issue in English or తెలుగు (or use Voice)..."
           value={input}
           disabled={sending}
           onChange={(e) => setInput(e.target.value)}
@@ -561,6 +563,7 @@ export function SupportWorkspace({
             }
           }}
         />
+        {voiceStatus && <div className="voice-live-bar">{voiceStatus}</div>}
         <AttachmentChipList
           attachments={attachments}
           onRemove={(id) => setAttachments((prev) => prev.filter((a) => a.id !== id))}
@@ -572,6 +575,15 @@ export function SupportWorkspace({
               direction="up"
               align="left"
               onAttach={(items) => setAttachments((prev) => [...prev, ...items])}
+            />
+            <VoiceInputButton
+              disabled={sending}
+              enableServerFallback
+              onTranscript={(spokenText) =>
+                setInput((prev) => (prev ? `${prev.trimEnd()} ${spokenText}` : spokenText))
+              }
+              onInterimText={setVoiceStatus}
+              onError={(msg) => addToast(msg, "error")}
             />
             <label className="composer-pill-toggle">
               <input type="checkbox" checked={forceReflection} onChange={(e) => setForceReflection(e.target.checked)} />

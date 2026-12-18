@@ -796,6 +796,64 @@ class TestAIIntelligenceFixes(unittest.TestCase):
             self.assertIn("```mermaid", body["customer_message"])
             self.assertIn("DIAGRAM REQUESTED: True", state["prompts"][0][1]["content"])
 
+    def test_o_telugu_tenglish_support_and_voice_transcription(self) -> None:
+        """TEST O — Telugu/Tenglish detection, bilingual prompt adaptation, and /api/chat/transcribe Whisper endpoint."""
+        import base64
+        from app.agents.issue_classifier import detect_response_language, IssueClassifier
+
+        self.assertEqual(detect_response_language("నా లాగిన్ పని చేయడం లేదు"), "telugu")
+        self.assertEqual(detect_response_language("Explain OAuth in Telugu"), "telugu")
+        self.assertEqual(detect_response_language("Naku login pani cheyatledu, OTP ravatledu"), "tenglish")
+        self.assertEqual(detect_response_language("Please check my OAuth settings"), "english")
+
+        cls_te = IssueClassifier().classify("నా యాప్ క్రాష్ అవుతుంది, లాగిన్ కావడం లేదు")
+        self.assertEqual(cls_te.detected_language, "telugu")
+        self.assertIn(cls_te.category.value, ("authentication", "technical_error"))
+
+        app, state = self._app(
+            [
+                {
+                    "customer_message": "మీరు లాగిన్ చేయలేకపోవడానికి కారణం సెషన్ కుకీ (Session Cookie) బ్లాక్ అవ్వడం కావచ్చు.",
+                    "issue_category": "authentication",
+                    "is_troubleshooting": True,
+                    "recommended_action": "Incognito విండోలో లాగిన్ టెస్ట్ చేయండి",
+                    "reason_for_recommendation": "Bilingual Telugu support verification",
+                    "confidence": "high",
+                }
+            ]
+        )
+
+        # Attach mock Whisper transcription handler on AsyncGroq
+        agent = app.dependency_overrides[get_agent]()
+
+        async def _mock_transcribe(**kwargs):
+            self.assertEqual(kwargs.get("language"), "te")
+            self.assertEqual(kwargs.get("model"), "whisper-large-v3-turbo")
+            return SimpleNamespace(text="నా లాగిన్ పని చేయడం లేదు")
+
+        agent._get_async_groq().audio.transcriptions.create = MagicMock(side_effect=_mock_transcribe)
+
+        with TestClient(app) as client:
+            sarah_h = self._login(client, "sarah.lee@example.com", "RecallDemoUser1!")
+            r = client.post(
+                "/api/chat/message",
+                headers=sarah_h,
+                json={"message": "నా లాగిన్ పని చేయడం లేదు"},
+            )
+            self.assertEqual(r.status_code, 200)
+            self.assertIn("language=telugu", state["prompts"][0][1]["content"])
+
+            sample_b64 = base64.b64encode(b"fake-webm-audio-payload").decode("ascii")
+            tr = client.post(
+                "/api/chat/transcribe",
+                headers=sarah_h,
+                json={"audio_base64": sample_b64, "mime_type": "audio/webm", "language": "te-IN"},
+            )
+            self.assertEqual(tr.status_code, 200)
+            tr_data = tr.json()
+            self.assertEqual(tr_data["text"], "నా లాగిన్ పని చేయడం లేదు")
+            self.assertEqual(tr_data["language"], "te")
+
 
 if __name__ == "__main__":
     unittest.main()

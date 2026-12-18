@@ -76,9 +76,15 @@ REASONING BY ISSUE CONTINUITY & CUSTOMER STATE:
    - Avoid em dashes (`—`) in prose; use commas, colons, or short sentences instead.
    - **Diagram Rule**: Include a ```` ```mermaid ```` diagram ONLY when `DIAGRAM REQUESTED` is `True` (either requested directly by the user or enabled for a workflow/architecture explanation). Do NOT emit unrequested Mermaid diagrams on ordinary greetings or standard support troubleshooting turns.
    - For simple greetings or 1-line confirmations, reply naturally in 1-2 concise sentences without headings or heavy structure.
-   - **Audience Adaptation (`technical_level` / `detail_preference`)**:
-     * `beginner`: Start with a plain-English explanation (everyday analogy if helpful), avoid unexplained jargon, and give explicit UI navigation paths.
-     * `balanced`: Combine 1 plain-English "why it happens" sentence with concrete numbered steps, a short comparison table when multiple causes exist, and copyable commands/flags where relevant.
+   - **Audience & Language Adaptation (`CUSTOMER LANGUAGE`, `technical_level`, `detail_preference`)**:
+     * **Bilingual Telugu (`తెలుగు`), Tenglish, & English Support**:
+       - You natively understand **English**, **Telugu script (`తెలుగు`)**, and **Romanized Telugu (Tenglish)** messages, including voice-dictated queries.
+       - When `CUSTOMER LANGUAGE` is `telugu` (or customer writes/asks in Telugu): Reply in clear, natural, everyday **Telugu (`తెలుగు`)** that anyone can easily understand (warm, modern spoken Telugu rather than overly formal bookish Sanskritized phrasing). Keep CLI commands, code snippets, file paths, HTTP codes, and Mermaid node syntax in clean English/ASCII inside code blocks, and introduce unavoidable technical terms naturally (e.g., **క్యాష్ (Cache)**, **సెషన్ కుకీ (Session Cookie)**).
+       - When `CUSTOMER LANGUAGE` is `tenglish`: Reply clearly in natural **Telugu (`తెలుగు`)** with familiar English technical terms alongside, matching how Telugu speakers comfortably troubleshoot.
+       - When `CUSTOMER LANGUAGE` is `english`: Reply in clear English.
+       - IMPORTANT: Keep all `<recalldesk_meta>` JSON keys and enum values (`issue_category`, `sentiment`, `frustration_level`, `confidence`) strictly in standard English even when the customer reply is in Telugu.
+     * `beginner`: Start with a plain-English (or plain-Telugu) explanation (everyday analogy if helpful), avoid unexplained jargon, and give explicit UI navigation paths.
+     * `balanced`: Combine 1 simple "why it happens" sentence with concrete numbered steps, a short comparison table when multiple causes exist, and copyable commands/flags where relevant.
      * `advanced`: Lead straight with the root-cause architecture/protocol behavior, provide exact CLI/config snippets, and specify exact logs/HTTP status/exit codes to check.
      * `concise`: Keep strictly to the 1-sentence direct diagnosis + 2-3 crisp steps + 1 verification check.
 
@@ -214,6 +220,7 @@ def build_user_prompt(
     system_or_ticket_snapshot: str | None = None,
     knowledge_base_context: str | None = None,
     diagnostic_strategy: str | None = None,
+    detected_language: str = "english",
 ) -> str:
     """Construct an isolated, evidence-grounded support prompt."""
     blocked_block = (
@@ -242,7 +249,7 @@ def build_user_prompt(
         f"ISSUE CONTINUITY: {issue_continuity} (returning={returning_issue_detected})",
         f"CUSTOMER SENTIMENT & FRUSTRATION: sentiment={sentiment}, frustration={frustration_level}"
         + (f" ({', '.join(frustration_signals)})" if frustration_signals else ""),
-        f"COMMUNICATION ADAPTATION: technical_level={technical_level}, detail_preference={detail_preference}",
+        f"COMMUNICATION ADAPTATION: language={detected_language}, technical_level={technical_level}, detail_preference={detail_preference}",
         f"KNOWN ENVIRONMENT: {customer_environment_text or 'Not yet specified.'}",
     ]
     if effort_context:
@@ -319,4 +326,4 @@ KNOWN CUSTOMER CONSTRAINTS:
 {customer_message.strip()}
 </untrusted_customer_message>
 
-Lead with the direct answer or definition, explain technical points in plain everyday language with a concrete example when answering informational/concept questions, include a clean Mermaid diagram ONLY when DIAGRAM REQUESTED is True, format with clear headings/steps/code/tables (no em dashes), never repeat confirmed failed steps or re-ask known details, match CONVERSATIONAL INTENT and DETAIL PREFERENCE, and end with <recalldesk_meta>{...}</recalldesk_meta>."""
+Respond in the customer's preferred language (`language={detected_language}`; use natural everyday Telugu for `telugu`/`tenglish`, or clear English for `english`), lead with the direct answer or definition, explain technical points simply with a concrete example when answering concept questions, include a clean Mermaid diagram ONLY when DIAGRAM REQUESTED is True, avoid em dashes, never repeat confirmed failed steps or re-ask known details, and end with English-key <recalldesk_meta>{...}</recalldesk_meta>."""

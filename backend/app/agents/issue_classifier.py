@@ -25,32 +25,39 @@ _CATEGORY_KEYWORDS: Dict[IssueCategory, List[str]] = {
         "login", "log in", "sign in", "signin", "password", "2fa", "mfa", "otp",
         "locked out", "authentication", "verification code", "sso", "session expired",
         "cannot access my account", "can't access my account",
+        "లాగిన్", "పాస్‌వర్డ్", "పాస్వర్డ్", "ఓటీపీ", "అకౌంట్ లాక్",
     ],
     IssueCategory.PAYMENT: [
         "payment", "card", "credit card", "debit", "billing", "invoice", "charge",
         "charged", "refund", "declined", "transaction", "checkout", "paypal", "stripe",
         "subscription fee", "double charge",
+        "పేమెంట్", "చెల్లింపు", "కార్డు", "రీఫండ్", "డబుల్ ఛార్జ్", "బిల్లింగ్", "డబ్బులు",
     ],
     IssueCategory.ORDER: [
         "order", "purchase", "cancel order", "order number", "receipt", "confirmation",
         "item missing", "wrong item", "exchange", "return",
+        "ఆర్డర్", "రసీదు", "కొనుగోలు", "క్యాన్సిల్ ఆర్డర్",
     ],
     IssueCategory.DELIVERY: [
         "delivery", "shipping", "shipped", "tracking", "package", "courier", "delayed",
         "arrived", "transit", "lost package", "address",
+        "డెలివరీ", "షిప్పింగ్", "ట్రాకింగ్", "ప్యాకేజీ", "కొరియర్", "చిరునామా",
     ],
     IssueCategory.ACCOUNT: [
         "account", "profile", "email address", "username", "plan", "subscription",
         "tier", "upgrade", "downgrade", "delete account", "settings", "permissions",
+        "అకౌంట్", "ప్రొఫైల్", "సెట్టింగ్స్", "ఇమెయిల్", "ప్లాన్",
     ],
     IssueCategory.TECHNICAL_ERROR: [
         "error", "bug", "crash", "500", "404", "403", "timeout", "upload", "pdf",
         "loading", "freeze", "blank screen", "api", "sync", "broken", "failed to load",
         "not working", "exception",
+        "ఎర్రర్", "క్రాష్", "పని చేయడం లేదు", "పని చేయట్లేదు", "ఓపెన్ కావడం లేదు", "లోడ్ కావడం లేదు", "ఆగిపోతుంది",
     ],
     IssueCategory.PRODUCT: [
         "feature", "how to use", "compatibility", "warranty", "specification",
         "defect", "damaged", "quality", "manual", "setup",
+        "ఫీచర్", "వారంటీ", "ఎలా వాడాలి", "సెటప్",
     ],
 }
 
@@ -83,6 +90,9 @@ _HIGH_FRUSTRATION_SIGNALS = (
     "repeating myself",
     "stop asking me",
     "already told you",
+    "ఎన్ని సార్లు",
+    "చెప్పాను కదా",
+    "అదే సమస్య",
 )
 
 _MODERATE_FRUSTRATION_SIGNALS = (
@@ -102,6 +112,11 @@ _MODERATE_FRUSTRATION_SIGNALS = (
     "tired of",
     "urgent",
     "asap",
+    "ఇంకా వస్తుంది",
+    "పని చేయడం లేదు",
+    "పని చేయట్లేదు",
+    "మళ్ళీ వస్తుంది",
+    "అదే ప్రాబ్లమ్",
 )
 
 _ENV_PATTERNS: Dict[str, List[tuple[str, str]]] = {
@@ -126,10 +141,10 @@ _ENV_PATTERNS: Dict[str, List[tuple[str, str]]] = {
         (r"\biphone\b", "iPhone"),
         (r"\bipad\b", "iPad"),
         (r"\bmacbook\b", "MacBook"),
-        (r"\blaptop\b", "Laptop"),
-        (r"\bdesktop\b", "Desktop"),
-        (r"\bmobile\b|\bphone\b|\bsmartphone\b", "Mobile"),
-        (r"\btablet\b", "Tablet"),
+        (r"\blaptop\b|లాప్‌టాప్|లాప్టాప్", "Laptop"),
+        (r"\bdesktop\b|డెస్క్‌టాప్|కంప్యూటర్", "Desktop"),
+        (r"\bmobile\b|\bphone\b|\bsmartphone\b|మొబైల్|ఫోన్", "Mobile"),
+        (r"\btablet\b|టాబ్లెట్", "Tablet"),
     ],
     "channel": [
         (r"\bmobile\s+app\b|\bios\s+app\b|\bandroid\s+app\b", "Mobile App"),
@@ -381,6 +396,39 @@ def extract_reported_failed_attempts(message: str) -> List[str]:
     return found[:5]
 
 
+_TELUGU_SCRIPT_RE = re.compile(r"[\u0C00-\u0C7F]")
+_TENGLISH_WORDS = {
+    "naku", "naaku", "cheppu", "cheppandi", "enduku", "ela", "pani",
+    "cheyatledu", "cheyyatledu", "vastundi", "ostundi", "ayindi", "avtundi",
+    "avvaledu", "kale", "ledu", "raadu", "enti", "emiti", "udaharana",
+    "udaaharana", "vivarinchu", "vivarinchandi", "chupinchu", "chupinchandi",
+    "inka", "alage", "undi", "unnayi", "namaskaram", "namaste", "dhanyavadalu",
+    "telugu", "telugulo", "kanipistundi", "ravatledu", "chesanu", "kani",
+}
+
+
+def detect_response_language(message: str) -> str:
+    """Detect whether customer prefers English, Telugu script, or Romanized Telugu (Tenglish)."""
+    raw = (message or "").strip()
+    if not raw:
+        return "english"
+    low = raw.lower()
+    if re.search(r"\b(?:in|reply\s+in|answer\s+in|explain\s+in)\s+english\b", low):
+        return "english"
+    if _TELUGU_SCRIPT_RE.search(raw) or re.search(
+        r"\b(?:in|reply\s+in|answer\s+in|explain\s+in)\s+telugu\b|\btelugu\s+lo\b|తెలుగు",
+        low,
+    ):
+        return "telugu"
+    tokens = set(re.findall(r"[a-z]+", low))
+    tenglish_hits = len(tokens & _TENGLISH_WORDS)
+    if tenglish_hits >= 2 or (
+        tenglish_hits == 1 and any(phrase in low for phrase in ("ante enti", "ante emiti", "ela ", "cheppandi", "vivarinchu", "work avvaledu"))
+    ):
+        return "tenglish"
+    return "english"
+
+
 def detect_intent_and_diagram(message: str) -> tuple[str, bool]:
     """Identify customer conversational intent and whether a diagram was explicitly requested or fits a flow explanation."""
     low = (message or "").strip().lower()
@@ -397,18 +445,21 @@ def detect_intent_and_diagram(message: str) -> tuple[str, bool]:
             "visualize",
             "visualise",
             "workflow chart",
+            "డయాగ్రామ్",
+            "ఫ్లోచార్ట్",
+            "బొమ్మ",
         )
     )
     if re.match(
-        r"^(?:hi+|he+y+|he+l+o+|good\s+(?:morning|afternoon|evening|night)|thanks?(?:\s+you)?|ok(?:ay)?|bye+)[!.,?\s]*$",
+        r"^(?:hi+|he+y+|he+l+o+|good\s+(?:morning|afternoon|evening|night)|thanks?(?:\s+you)?|ok(?:ay)?|bye+|namaskaram|namaste|హలో|హాయ్|నమస్కారం|నమస్తే|ధన్యవాదాలు)[!.,?\s]*$",
         low,
     ):
         return "greeting", explicit_diagram
-    if any(p in low for p in ("what happened to", "status of my", "any update on", "previous issue", "past ticket", "ticket status", "open ticket", "what did we try")):
+    if any(p in low for p in ("what happened to", "status of my", "any update on", "previous issue", "past ticket", "ticket status", "open ticket", "what did we try", "పాత టికెట్", "టికెట్ స్టేటస్", "గత సమస్య")):
         return "ticket_status", explicit_diagram
-    if any(p in low for p in ("service status", "service outage", "system status", "is the server down", "are you down", "current outage")):
+    if any(p in low for p in ("service status", "service outage", "system status", "is the server down", "are you down", "current outage", "సర్వర్ డౌన్", "సర్వీస్ స్టేటస్")):
         return "service_status", explicit_diagram
-    if any(p in low for p in ("what do you remember", "what is my budget", "my preferences", "what did we talk about", "previous conversation")):
+    if any(p in low for p in ("what do you remember", "what is my budget", "my preferences", "what did we talk about", "previous conversation", "నా బడ్జెట్", "ఏమి గుర్తుంది", "గత చాట్")):
         return "memory_recall", explicit_diagram
 
     # Product purchase / pricing / availability / purchase-link queries (excluding payment errors)
@@ -422,28 +473,39 @@ def detect_intent_and_diagram(message: str) -> tuple[str, bool]:
     if not is_billing_error and any(sig in low for sig in product_signals):
         return "product_purchase", explicit_diagram
 
-    if any(p in low for p in ("already tried", "i tried", "didn't work", "did not work", "still seeing", "still failing", "still happening", "still stuck", "came back", "same issue", "same problem")):
+    if any(
+        p in low
+        for p in (
+            "already tried", "i tried", "didn't work", "did not work",
+            "still seeing", "still failing", "still happening", "still stuck",
+            "came back", "same issue", "same problem",
+            "ఇంకా వస్తుంది", "ఇంకా అలాగే ఉంది", "పని చేయడం లేదు", "పని చేయట్లేదు", "ట్రై చేశాను", "ప్రయత్నించాను కానీ",
+            "inka vastundi", "inka alage undi", "pani cheyatledu", "work avvaledu", "try chesanu",
+        )
+    ):
         return "followup", explicit_diagram
 
     is_troubleshooting_cue = any(
         err in low
-        for err in ("crash", "error", "unable to", "can't", "cannot", "failed", "failing", "not working", "bug", "broken", "stuck", "fix ")
+        for err in ("crash", "error", "unable to", "can't", "cannot", "failed", "failing", "not working", "bug", "broken", "stuck", "fix ", "క్రాష్", "ఎర్రర్", "పని చేయడం లేదు", "రావడం లేదు")
     )
     explanation_cues = (
         "explain ", "what is ", "what are ", "what does ", "define ",
         "definition of", "meaning of", "how does ", "why does ",
         "difference between", "tell me about ", "overview of ", "with an example",
+        "అంటే ఏమిటి", "వివరించు", "వివరించండి", "అర్థం ఏమిటి", "ఎలా పనిచేస్తుంది", "ఎందుకు", "ఉదాహరణ",
+        "ante enti", "ante emiti", "vivarinchu", "vivarinchandi", "ela pani chestundi", "udaharana",
     )
     if any(p in low for p in explanation_cues) and not is_troubleshooting_cue:
         flow_cues = (
             "flow", "lifecycle", "pipeline", "architecture", "sequence",
             "handshake", "step by step", "step-by-step", "end to end",
-            "end-to-end", "how does ", "how it works",
+            "end-to-end", "how does ", "how it works", "ఎలా పనిచేస్తుంది", "దశలు", "ఫ్లో", "ela pani chestundi",
         )
         # Include diagrams automatically for structural/flow explanations (e.g. OAuth/webhook lifecycle)
         structural_topic = any(
             topic in low
-            for topic in ("oauth", "webhook", "proxy", "auth", "login", "pkce", "session", "token", "pipeline", "architecture", "workflow", "lifecycle", "handshake", "tls", "dns", "memory")
+            for topic in ("oauth", "webhook", "proxy", "auth", "login", "pkce", "session", "token", "pipeline", "architecture", "workflow", "lifecycle", "handshake", "tls", "dns", "memory", "ఓఆత్", "వెబ్‌హుక్", "లాగిన్", "టోకెన్")
         )
         wants_diagram = explicit_diagram or (any(fc in low for fc in flow_cues) and structural_topic)
         return "explanation", wants_diagram
@@ -468,6 +530,7 @@ class IssueClassification(BaseModel):
     detected_environment: Dict[str, str] = Field(default_factory=dict)
     explicit_customer_facts: Dict[str, str] = Field(default_factory=dict)
     reported_failed_attempts: List[str] = Field(default_factory=list)
+    detected_language: str = "english"
 
 
 class IssueClassifier:
@@ -500,6 +563,7 @@ class IssueClassifier:
         detected_env = extract_environment(message)
         explicit_facts = extract_customer_facts(message)
         reported_failures = extract_reported_failed_attempts(message)
+        detected_language = detect_response_language(message)
         escalation = any(sig in text for sig in _ESCALATION_SIGNALS) or frustration_level == "critical"
 
         if not scores:
@@ -518,6 +582,7 @@ class IssueClassifier:
                 detected_environment=detected_env,
                 explicit_customer_facts=explicit_facts,
                 reported_failed_attempts=reported_failures,
+                detected_language=detected_language,
             )
 
         best_category = max(scores, key=lambda c: scores[c])
@@ -538,4 +603,5 @@ class IssueClassifier:
             detected_environment=detected_env,
             explicit_customer_facts=explicit_facts,
             reported_failed_attempts=reported_failures,
+            detected_language=detected_language,
         )

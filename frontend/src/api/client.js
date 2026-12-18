@@ -152,6 +152,7 @@ export const api = {
     return finalResponse;
   },
   submitFeedback: (payload) => request("/api/chat/feedback", { method: "POST", body: payload }),
+  transcribeAudio: (payload) => request("/api/chat/transcribe", { method: "POST", body: payload }),
 
   listConversations: ({ q = "", issueCategory = "all", status = "all", customerId = "", startDate = "", endDate = "", limit = 30, offset = 0 } = {}) => {
     const params = new URLSearchParams();

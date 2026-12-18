@@ -452,6 +452,7 @@ class SupportAgent:
         system_or_ticket_snapshot: str | None = None,
         knowledge_articles: list[dict[str, Any]] | None = None,
         use_knowledge_base: bool = False,
+        detected_language: str = "english",
     ) -> list[dict[str, str]]:
         env_text = (
             ", ".join(f"{k}: {v}" for k, v in merged_environment.items())
@@ -495,6 +496,7 @@ class SupportAgent:
             system_or_ticket_snapshot=system_or_ticket_snapshot,
             knowledge_base_context=kb_context_text,
             diagnostic_strategy=plan.diagnostic_strategy,
+            detected_language=detected_language,
         )
         return [
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -1219,6 +1221,7 @@ class SupportAgent:
             system_or_ticket_snapshot=system_or_ticket_snapshot,
             knowledge_articles=knowledge_articles,
             use_knowledge_base=route_plan.use_knowledge_base,
+            detected_language=classification.detected_language,
         )
 
         yield {"type": "status", "stage": "streaming", "message": "Writing response..."}
@@ -1571,6 +1574,7 @@ class SupportAgent:
             system_or_ticket_snapshot=system_or_ticket_snapshot,
             knowledge_articles=knowledge_articles,
             use_knowledge_base=route_plan.use_knowledge_base,
+            detected_language=classification.detected_language,
         )
         raw_output, usage, used_model = await self._acall_groq_with_retry(messages)
         parsed = _parse_structured_llm_output(raw_output, classification.category.value)
@@ -1815,6 +1819,7 @@ class SupportAgent:
             system_or_ticket_snapshot=system_or_ticket_snapshot,
             knowledge_articles=knowledge_articles,
             use_knowledge_base=route_plan.use_knowledge_base,
+            detected_language=classification.detected_language,
         )
         raw_output, usage, used_model = self._call_groq_with_retry_sync(messages)
         parsed = _parse_structured_llm_output(raw_output, classification.category.value)

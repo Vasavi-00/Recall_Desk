@@ -15,6 +15,18 @@ class ChatMessageRequest(BaseModel):
     idempotency_key: Optional[str] = Field(default=None, max_length=128)
 
 
+class ChatTranscribeRequest(BaseModel):
+    audio_base64: str = Field(min_length=8, max_length=8_000_000)
+    mime_type: str = Field(default="audio/webm", max_length=64)
+    language: Optional[str] = Field(default=None, max_length=16)
+
+
+class ChatTranscribeResponse(BaseModel):
+    text: str
+    language: str
+    model: str
+
+
 class RecommendationView(BaseModel):
     id: str
     conversation_id: str

@@ -37,6 +37,7 @@ import { IntelligenceCenter } from "./components/IntelligenceCenter";
 import { SettingsPage } from "./components/SettingsPage";
 import { PrivacyPolicyPage, TermsConditionsPage } from "./components/LegalPages";
 import { AttachmentChipList, AttachmentPicker, formatAttachmentsForPrompt } from "./components/ui/AttachmentPicker";
+import { VoiceInputButton } from "./components/ui/VoiceInputButton";
 
 const SUPPORT_TOUR_STEPS = [
   {
@@ -76,6 +77,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
   const [showGuestSettings, setShowGuestSettings] = useState(false);
   const [showTour, setShowTour] = useState(false);
   const [guestMenuOpen, setGuestMenuOpen] = useState(false);
+  const [guestVoiceStatus, setGuestVoiceStatus] = useState("");
   const [guestReplyStyle, setGuestReplyStyle] = useState(() => localStorage.getItem("rd_pref_reply_style") || "step-by-step");
   const [guestMemoryMode, setGuestMemoryMode] = useState(() => localStorage.getItem("rd_pref_memory") !== "off");
 
@@ -251,7 +253,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
               <textarea
                 className="chatgpt-textarea"
                 rows={2}
-                placeholder="Describe your issue or ask your support agent..."
+                placeholder="Describe your issue in English or తెలుగు (or use Voice)..."
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
@@ -261,6 +263,7 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
                   }
                 }}
               />
+              {guestVoiceStatus && <div className="voice-live-bar">{guestVoiceStatus}</div>}
               <div className="chatgpt-composer-bar">
                 <span style={{ fontSize: "0.76rem", color: "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <AttachmentPicker
@@ -272,6 +275,14 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
                         setDraft((prev) => (prev ? `${prev}\n\n${summary}` : summary));
                       }
                     }}
+                  />
+                  <VoiceInputButton
+                    enableServerFallback={false}
+                    onTranscript={(spokenText) =>
+                      setDraft((prev) => (prev ? `${prev.trimEnd()} ${spokenText}` : spokenText))
+                    }
+                    onInterimText={setGuestVoiceStatus}
+                    onError={(msg) => addToast(msg, "error")}
                   />
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
                     <ShieldCheck size={14} color="var(--accent)" /> Customer-isolated memory
