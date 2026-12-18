@@ -914,7 +914,7 @@ export function SupportWorkspace({
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
                         <span style={{ fontSize: "0.77rem", fontWeight: 700, color: "var(--text)" }}>
-                          RecallDesk Support Agent
+                          RecallDesk
                         </span>
                         {!m.streaming && meta.issue_category && meta.is_troubleshooting !== false && (
                           <span className="badge badge-neutral" style={{ fontSize: "0.68rem", padding: "1px 7px", textTransform: "capitalize" }}>

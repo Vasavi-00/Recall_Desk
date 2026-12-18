@@ -5,7 +5,7 @@ import { DiagramRenderer } from "./DiagramRenderer";
 function renderInline(text) {
   if (!text) return null;
   const tokens = [];
-  const regex = /(`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|\*[^*]+\*)/g;
+  const regex = /(`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)/g;
   let lastIndex = 0;
   let match;
   let key = 0;
@@ -36,6 +36,8 @@ function renderInline(text) {
       }
     } else if (token.startsWith("**") && token.endsWith("**")) {
       tokens.push(<strong key={key++}>{token.slice(2, -2)}</strong>);
+    } else if (token.startsWith("~~") && token.endsWith("~~")) {
+      tokens.push(<del key={key++}>{token.slice(2, -2)}</del>);
     } else if (token.startsWith("*") && token.endsWith("*")) {
       tokens.push(<em key={key++}>{token.slice(1, -1)}</em>);
     }
@@ -165,7 +167,7 @@ export function MarkdownMessage({ content }) {
       const text = hMatch[2].trim();
       if (level === 1) blocks.push(<h3 key={`h_${blocks.length}`} className="md-h1">{renderInline(text)}</h3>);
       else if (level === 2) blocks.push(<h4 key={`h_${blocks.length}`} className="md-h2">{renderInline(text)}</h4>);
-      else blocks.push(<h4 key={`h_${blocks.length}`} className="md-h3">{renderInline(text)}</h4>);
+      else blocks.push(<h5 key={`h_${blocks.length}`} className="md-h3">{renderInline(text)}</h5>);
       i += 1;
       continue;
     }
@@ -232,19 +234,21 @@ export function MarkdownMessage({ content }) {
       continue;
     }
 
-    // Ordered list (supporting nested bullet sub-items directly beneath a numbered step)
-    if (/^\s*\d+\.\s+/.test(line)) {
+    // Ordered list (supporting 1. / 1) markers, continued numbering after code blocks, and nested sub-items)
+    const firstOrdered = line.match(/^\s*(\d+)[.)]\s+/);
+    if (firstOrdered) {
+      const startNum = parseInt(firstOrdered[1], 10) || 1;
       const steps = [];
-      while (i < lines.length && (/^\s*\d+\.\s+/.test(lines[i]) || /^\s{2,}[-*]\s+/.test(lines[i]))) {
-        if (/^\s*\d+\.\s+/.test(lines[i])) {
-          steps.push({ text: lines[i].replace(/^\s*\d+\.\s+/, ""), sub: [] });
+      while (i < lines.length && (/^\s*\d+[.)]\s+/.test(lines[i]) || /^\s{2,}[-*]\s+/.test(lines[i]))) {
+        if (/^\s*\d+[.)]\s+/.test(lines[i])) {
+          steps.push({ text: lines[i].replace(/^\s*\d+[.)]\s+/, ""), sub: [] });
         } else if (steps.length > 0) {
           steps[steps.length - 1].sub.push(lines[i].replace(/^\s*[-*]\s+/, ""));
         }
         i += 1;
       }
       blocks.push(
-        <ol key={`ol_${blocks.length}`} className="md-list">
+        <ol key={`ol_${blocks.length}`} start={startNum} className="md-list">
           {steps.map((st, idx) => (
             <li key={idx}>
               {renderInline(st.text)}
@@ -272,7 +276,7 @@ export function MarkdownMessage({ content }) {
       !lines[i].trim().startsWith("> ") &&
       !isTableStart(lines, i) &&
       !/^\s*[-*]\s+/.test(lines[i]) &&
-      !/^\s*\d+\.\s+/.test(lines[i])
+      !/^\s*\d+[.)]\s+/.test(lines[i])
     ) {
       paraLines.push(lines[i].trim());
       i += 1;
