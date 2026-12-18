@@ -1118,6 +1118,9 @@ class SupportAgent:
             previous_chats_context=previous_chats_context,
         )
         prior_hint = self._build_prior_context_hint(previous_chats_context, classification, followup)
+        bilingual_retrieval_query = cleaned_message
+        if classification.detected_language in {"telugu", "tenglish"} and classification.english_search_terms:
+            bilingual_retrieval_query = f"{cleaned_message} ({' '.join(classification.english_search_terms)})"
 
         yield {"type": "status", "stage": "thinking", "message": "Checking verified memory & context..."}
 
@@ -1127,7 +1130,7 @@ class SupportAgent:
                     bank_id=resolved_bank,
                     customer_name=customer_name,
                     customer_id=customer_id,
-                    query=cleaned_message,
+                    query=bilingual_retrieval_query,
                     prior_context_hint=prior_hint,
                 ),
                 self._researcher.aresearch(
@@ -1142,7 +1145,7 @@ class SupportAgent:
                 bank_id=resolved_bank,
                 customer_name=customer_name,
                 customer_id=customer_id,
-                query=cleaned_message,
+                query=bilingual_retrieval_query,
                 prior_context_hint=prior_hint,
             )
             research_bundle = ResearchBundle(query="", resources=[], external_attempted=False)
@@ -1473,6 +1476,9 @@ class SupportAgent:
             previous_chats_context=previous_chats_context,
         )
         prior_hint = self._build_prior_context_hint(previous_chats_context, classification, followup)
+        bilingual_retrieval_query = cleaned_message
+        if classification.detected_language in {"telugu", "tenglish"} and classification.english_search_terms:
+            bilingual_retrieval_query = f"{cleaned_message} ({' '.join(classification.english_search_terms)})"
 
         if route_plan.use_memory and route_plan.use_external_search:
             memory_context, research_bundle = await asyncio.gather(
@@ -1480,7 +1486,7 @@ class SupportAgent:
                     bank_id=resolved_bank,
                     customer_name=customer_name,
                     customer_id=customer_id,
-                    query=cleaned_message,
+                    query=bilingual_retrieval_query,
                     prior_context_hint=prior_hint,
                 ),
                 self._researcher.aresearch(
@@ -1495,7 +1501,7 @@ class SupportAgent:
                 bank_id=resolved_bank,
                 customer_name=customer_name,
                 customer_id=customer_id,
-                query=cleaned_message,
+                query=bilingual_retrieval_query,
                 prior_context_hint=prior_hint,
             )
             research_bundle = ResearchBundle(query="", resources=[], external_attempted=False)
@@ -1735,13 +1741,16 @@ class SupportAgent:
             previous_chats_context=previous_chats_context,
         )
         prior_hint = self._build_prior_context_hint(previous_chats_context, classification, followup)
+        bilingual_retrieval_query = cleaned_message
+        if classification.detected_language in {"telugu", "tenglish"} and classification.english_search_terms:
+            bilingual_retrieval_query = f"{cleaned_message} ({' '.join(classification.english_search_terms)})"
 
         if route_plan.use_memory:
             memory_context = self._retrieval.retrieve_context_sync(
                 bank_id=resolved_bank,
                 customer_name=customer_name,
                 customer_id=customer_id,
-                query=cleaned_message,
+                query=bilingual_retrieval_query,
                 prior_context_hint=prior_hint,
             )
         else:

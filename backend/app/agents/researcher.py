@@ -67,17 +67,33 @@ def _strip_html(raw: str) -> str:
 
 
 def _extract_search_query(message: str, max_terms: int = 8) -> str:
-    tokens = re.findall(r"[A-Za-z0-9_.\-+/#]{2,}", message or "")
+    from app.agents.issue_classifier import _TENGLISH_WORDS, extract_bilingual_search_terms
+
+    raw = message or ""
+    tokens = re.findall(r"[A-Za-z0-9_.\-+/#]{2,}", raw)
+    bilingual_terms = extract_bilingual_search_terms(raw, max_terms=max_terms)
     meaningful: list[str] = []
     seen: set[str] = set()
-    for tok in tokens:
+    for tok in [*tokens, *bilingual_terms]:
         low = tok.lower().strip(".,?!:;()[]{}\"'")
-        if not low or low in _STOP_WORDS or low in seen:
+        if not low or low in _STOP_WORDS or low in _TENGLISH_WORDS or low in seen:
             continue
         seen.add(low)
         meaningful.append(tok.strip(".,?!:;()[]{}\"'"))
         if len(meaningful) >= max_terms:
             break
+    if not meaningful:
+        telugu_stops = {
+            "మరియు", "కానీ", "ఉంది", "లేదు", "అంటే", "ఏమిటి", "ఏంటి", "ఎలా",
+            "ఎందుకు", "చెప్పండి", "చెప్పు", "నాకు", "హలో", "హాయ్", "నమస్కారం",
+            "నమస్తే", "ధన్యవాదాలు",
+        }
+        for tok in re.findall(r"[\u0C00-\u0C7F]{2,}", raw):
+            if tok not in telugu_stops and tok not in seen:
+                seen.add(tok)
+                meaningful.append(tok)
+                if len(meaningful) >= max_terms:
+                    break
     if not meaningful:
         return ""
     return " ".join(meaningful)
@@ -85,7 +101,8 @@ def _extract_search_query(message: str, max_terms: int = 8) -> str:
 
 _GREETING_RE = re.compile(
     r"^(?:hi+|he+y+|he+l+o+|good\s+(?:morning|afternoon|evening|night)|how\s+are\s+you+|"
-    r"what'?s\s+up|thanks?(?:\s+you)?|ok(?:ay)?|bye+|cool|nice|great)[!.,?\s]*$",
+    r"what'?s\s+up|thanks?(?:\s+you)?|ok(?:ay)?|bye+|cool|nice|great|"
+    r"namaskaram|namaste|dhanyavadalu|హలో|హాయ్|నమస్కారం|నమస్తే|ధన్యవాదాలు)[!.,?\s]*$",
     re.IGNORECASE,
 )
 _CONVERSATIONAL_OPENER_RE = re.compile(
@@ -102,22 +119,28 @@ def _should_skip_research(message: str, extracted_query: str) -> bool:
         return True
     # Short casual greeting with punctuation like "hii, how are you"
     alpha_words = re.findall(r"[a-z]+", low)
-    if len(alpha_words) <= 6 and all(w in _STOP_WORDS for w in alpha_words):
+    if alpha_words and len(alpha_words) <= 6 and all(w in _STOP_WORDS for w in alpha_words) and not re.search(r"[\u0C00-\u0C7F]", low):
         return True
     if _CONVERSATIONAL_OPENER_RE.match(low) and len(alpha_words) <= 10:
         return True
-    return len(extracted_query) < 3
+    return len(extracted_query) < 2
 
 
 def _is_technical_query(message: str, issue_category: str) -> bool:
     if issue_category in {"authentication", "technical_error", "payment"}:
         return True
-    words = set(re.findall(r"[a-z0-9_+-]+", (message or "").lower()))
+    from app.agents.issue_classifier import extract_bilingual_search_terms
+
+    expanded = f"{message or ''} {' '.join(extract_bilingual_search_terms(message))}".lower()
+    words = set(re.findall(r"[a-z0-9_+-]+", expanded))
     return bool(words & _TECH_HINTS)
 
 
 def _is_web_query(message: str) -> bool:
-    words = set(re.findall(r"[a-z0-9_+-]+", (message or "").lower()))
+    from app.agents.issue_classifier import extract_bilingual_search_terms
+
+    expanded = f"{message or ''} {' '.join(extract_bilingual_search_terms(message))}".lower()
+    words = set(re.findall(r"[a-z0-9_+-]+", expanded))
     return bool(words & _WEB_HINTS)
 
 

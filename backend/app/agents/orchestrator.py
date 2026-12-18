@@ -65,7 +65,7 @@ class IntentToolRouter:
         return ToolRoutingPlan(
             intent=intent,
             use_memory=True,
-            use_external_search=is_technical,
+            use_external_search=True,
             search_mode="tech_reference" if is_technical else "general_reference",
             use_ticket_db=True,
             use_resolution_dna=True,

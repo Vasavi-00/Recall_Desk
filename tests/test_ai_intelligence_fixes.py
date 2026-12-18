@@ -854,6 +854,123 @@ class TestAIIntelligenceFixes(unittest.TestCase):
             self.assertEqual(tr_data["text"], "నా లాగిన్ పని చేయడం లేదు")
             self.assertEqual(tr_data["language"], "te")
 
+    def test_p_telugu_unicode_kb_autonomous_learning_and_lookup(self) -> None:
+        """TEST P — Universal Telugu/Tenglish comprehension, Unicode KB retrieval, and autonomous KB learning."""
+        from app.agents.issue_classifier import (
+            IssueClassifier,
+            detect_response_language,
+            extract_bilingual_search_terms,
+            extract_reported_failed_attempts,
+        )
+        from app.agents.orchestrator import IntentToolRouter
+        from app.database.repositories import KnowledgeRepository, _tokenize_kb
+        from app.services.seed_service import seed_initial_accounts
+
+        # 1) Universal Tenglish suffix & Telugu Unicode comprehension
+        self.assertEqual(detect_response_language("App crash avtundi, sync sarigga avvatledu"), "tenglish")
+        self.assertEqual(detect_response_language("విండోస్ 11 లో నా యాప్ క్రాష్ అవుతుంది"), "telugu")
+
+        cls_pay = IssueClassifier().classify("నా కార్డు నుండి రెండు సార్లు డబ్బులు కట్ అయ్యాయి, రీఫండ్ ఎలా వస్తుంది?")
+        self.assertEqual(cls_pay.category.value, "payment")
+        self.assertEqual(cls_pay.detected_language, "telugu")
+        self.assertIn("refund", cls_pay.english_search_terms)
+        self.assertIn("payment", cls_pay.english_search_terms)
+
+        # Telugu & Tenglish reported failed-attempt extraction
+        failed_te = extract_reported_failed_attempts("రీస్టార్ట్ చేశాను కానీ పని చేయట్లేదు")
+        self.assertTrue(any("రీస్టార్ట్" in f for f in failed_te))
+        failed_tg = extract_reported_failed_attempts("cache clear chesanu kani work avvaledu")
+        self.assertTrue(any("cache clear" in f.lower() for f in failed_tg))
+        self.assertIn("వెబ్‌హుక్", _tokenize_kb("వెబ్‌హుక్ HMAC signature"))
+
+        # 2) Bilingual KB retrieval: purely Telugu query matches seeded English KB articles
+        kb = KnowledgeRepository(self.db)
+        te_kb_hits = kb.retrieve_relevant(
+            "విండోస్ 11 లో సింక్ తర్వాత క్రాష్ అవుతుంది, రీస్టార్ట్ చేశాను",
+            issue_category="technical_error",
+            limit=3,
+        )
+        self.assertGreaterEqual(len(te_kb_hits), 1)
+        self.assertTrue(any("sync" in h["title"].lower() for h in te_kb_hits))
+
+        # 3) Router enables autonomous external knowledge lookup for general/troubleshooting/explanation queries
+        router = IntentToolRouter()
+        self.assertTrue(router.route(intent="explanation", is_technical=False).use_external_search)
+        self.assertTrue(router.route(intent="troubleshooting", is_technical=False).use_external_search)
+
+        # 4) Autonomous self-learning: verified successful resolution -> auto-saved to KB -> retrieved in Telugu
+        app, state = self._app(
+            [
+                {
+                    "customer_message": "Disable VPN split-tunneling for `auth.recalldesk.app` and flush DNS (`ipconfig /flushdns`).",
+                    "issue_category": "technical_error",
+                    "is_troubleshooting": True,
+                    "recommended_action": "Exclude auth.recalldesk.app from VPN split-tunneling and flush DNS",
+                    "reason_for_recommendation": "VPN DNS hijack blocks OAuth callback",
+                    "confidence": "high",
+                },
+                {
+                    "customer_message": "మీ వీపీఎన్ (VPN) సెట్టింగ్స్ లో auth.recalldesk.app మినహాయించి DNS ఫ్లష్ చేయండి.",
+                    "issue_category": "technical_error",
+                    "is_troubleshooting": True,
+                    "recommended_action": "VPN split-tunneling మినహాయించి DNS flush చేయండి",
+                    "reason_for_recommendation": "Matches learned KB article",
+                    "confidence": "high",
+                },
+            ]
+        )
+        with TestClient(app) as client:
+            sarah_h = self._login(client, "sarah.lee@example.com", "RecallDemoUser1!")
+            c1 = client.post(
+                "/api/chat/message",
+                headers=sarah_h,
+                json={"message": "SSO callback hangs after connecting corporate VPN split-tunnel"},
+            )
+            self.assertEqual(c1.status_code, 200)
+            rec_id = c1.json()["recommendation_id"]
+
+            fb = client.post(
+                "/api/chat/feedback",
+                headers=sarah_h,
+                json={
+                    "recommendation_id": rec_id,
+                    "outcome": "successful",
+                    "customer_statement": "Excluding auth domain from VPN split-tunnel fixed SSO immediately!",
+                },
+            )
+            self.assertEqual(fb.status_code, 200)
+
+            # Verify KB automatically learned a Verified Resolution article
+            kb_list = client.get("/api/knowledge?q=VPN", headers=sarah_h)
+            self.assertEqual(kb_list.status_code, 200)
+            learned = kb_list.json()["items"]
+            self.assertTrue(any("vpn" in a["title"].lower() and a["verified_count"] >= 1 for a in learned))
+
+            # Verify a follow-up query matches the newly auto-learned KB article inside prompt context
+            c2 = client.post(
+                "/api/chat/message",
+                headers=sarah_h,
+                json={"message": "VPN కనెక్ట్ చేశాక SSO సమస్య వస్తుంది"},
+            )
+            self.assertEqual(c2.status_code, 200)
+            self.assertGreaterEqual(len(c2.json()["knowledge_sources"]), 1)
+            self.assertIn("VPN", state["prompts"][1][1]["content"])
+
+            # Verify reinforcement updates existing learned article rather than duplicating
+            kb_repo = KnowledgeRepository(self.db)
+            before_count = len(kb_repo.list_articles(q="VPN"))
+            reinforced = kb_repo.learn_from_resolution(
+                title="SSO callback hangs after connecting corporate VPN split-tunnel",
+                category="technical_error",
+                summary="Confirmed again by enterprise team",
+                steps=["Exclude auth.recalldesk.app from VPN split-tunneling"],
+                symptom_keywords=["vpn", "sso"],
+                increment_verified=True,
+            )
+            self.assertIsNotNone(reinforced)
+            self.assertGreaterEqual(reinforced["verified_count"], 2)
+            self.assertEqual(len(kb_repo.list_articles(q="VPN")), before_count)
+
 
 if __name__ == "__main__":
     unittest.main()

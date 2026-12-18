@@ -11,6 +11,7 @@ from app.database.repositories import (
     ConversationRepository,
     CustomerRepository,
     IssueAndFeedbackRepository,
+    KnowledgeRepository,
     new_id,
 )
 from app.memory.memory import HindsightMemoryClient, get_memory_client
@@ -65,6 +66,7 @@ class FeedbackService:
         self.conversations = ConversationRepository(db)
         self.customers = CustomerRepository(db)
         self.issues = IssueAndFeedbackRepository(db)
+        self.knowledge = KnowledgeRepository(db)
         self.audit = AuditRepository(db)
         self.dna_tracker = TroubleshootingHistoryTracker(db)
 
@@ -176,6 +178,35 @@ class FeedbackService:
             feedback_outcome=payload.outcome,
             customer_statement=payload.customer_statement,
         )
+        if payload.outcome == "successful":
+            try:
+                issue_row = self.db.fetch_one(
+                    "SELECT title, category FROM issues WHERE id = ?",
+                    (rec["issue_id"],),
+                ) or {}
+                issue_title = str(issue_row.get("title") or "Resolved Support Pattern")
+                issue_cat = str(issue_row.get("category") or "general_inquiry")
+                summary_text = (
+                    f"{issue_title}: Verified resolution - {rec['recommended_action']}"
+                    + (f" ({payload.customer_statement})" if payload.customer_statement else "")
+                )
+                self.knowledge.learn_from_resolution(
+                    title=issue_title,
+                    category=issue_cat,
+                    summary=summary_text,
+                    steps=[str(rec["recommended_action"])],
+                    symptom_keywords=[
+                        issue_cat,
+                        *[w for w in issue_title.lower().split() if len(w) >= 3][:6],
+                    ],
+                    product_version="Verified Resolution",
+                    increment_verified=True,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Auto-learning KB from successful feedback skipped",
+                    extra={"extra_fields": {"recommendation_id": rec["id"], "error": str(exc)}},
+                )
         get_event_bus().publish(
             event_type="resolution.updated",
             customer_id=profile["id"],

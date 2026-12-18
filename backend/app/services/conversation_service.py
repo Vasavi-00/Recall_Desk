@@ -543,6 +543,46 @@ class ConversationService:
             },
         )
 
+        # Auto-distill reusable technical/informational knowledge acquired from live research
+        intent_val = (agent_resp.execution_diagnostics or {}).get("intent_detected")
+        if (
+            agent_resp.researched_sources
+            and not agent_resp.knowledge_sources
+            and intent_val in {"explanation", "troubleshooting", "followup"}
+            and agent_resp.confidence in {"high", "medium"}
+        ):
+            try:
+                summary_src = "; ".join(
+                    f"{r.get('title')} ({r.get('source')})"
+                    for r in agent_resp.researched_sources[:2]
+                    if r.get("title")
+                )
+                self.knowledge.learn_from_resolution(
+                    title=user_message[:110],
+                    category=agent_resp.issue_category,
+                    summary=f"{agent_resp.recommended_action or user_message[:120]} [Auto-acquired from {summary_src or 'live research'}]",
+                    steps=[
+                        step
+                        for step in [
+                            agent_resp.recommended_action,
+                            agent_resp.reason_for_recommendation,
+                        ]
+                        if step
+                    ],
+                    symptom_keywords=[
+                        agent_resp.issue_category,
+                        *[
+                            str(r.get("title") or "").split()[0].lower()
+                            for r in agent_resp.researched_sources[:3]
+                            if str(r.get("title") or "").strip()
+                        ],
+                    ],
+                    product_version="Auto-Acquired",
+                    increment_verified=False,
+                )
+            except Exception:
+                pass
+
         resp_obj = ChatMessageResponse(
             conversation_id=conversation_id,
             issue_id=issue_id,

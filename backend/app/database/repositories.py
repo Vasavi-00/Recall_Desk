@@ -976,13 +976,24 @@ _KB_STOPWORDS = {
     "the", "and", "for", "with", "that", "this", "from", "have", "your", "still",
     "what", "when", "where", "which", "how", "why", "can", "could", "would", "should",
     "issue", "problem", "error", "help", "please", "tried", "not", "working", "already",
+    "మరియు", "కానీ", "ఉంది", "లేదు", "అంటే", "ఏమిటి", "ఏంటి", "ఎలా", "ఎందుకు",
+    "చెప్పండి", "చెప్పు", "నాకు", "ఇది", "అది", "ఒక", "చాలా", "ఇంకా",
 }
 
 
 def _tokenize_kb(text: str) -> set[str]:
+    raw = (text or "").lower()
+    ascii_tokens = re.findall(r"[a-z0-9_]{3,}", raw)
+    telugu_raw = re.findall(r"[\u0C00-\u0C7F\u200c\u200d]{2,}", raw)
+    telugu_tokens: set[str] = set()
+    for tok in telugu_raw:
+        telugu_tokens.add(tok)
+        stripped = tok.replace("\u200c", "").replace("\u200d", "")
+        if len(stripped) >= 2:
+            telugu_tokens.add(stripped)
     return {
         tok
-        for tok in re.findall(r"[a-z0-9_]{3,}", (text or "").lower())
+        for tok in (*ascii_tokens, *telugu_tokens)
         if tok not in _KB_STOPWORDS
     }
 
@@ -1068,8 +1079,12 @@ class KnowledgeRepository:
         if not articles:
             return []
 
-        query_lower = (query or "").lower()
-        query_tokens = _tokenize_kb(query)
+        from app.agents.issue_classifier import extract_bilingual_search_terms
+
+        bilingual_terms = extract_bilingual_search_terms(query)
+        expanded_query = " ".join(part for part in (query or "", " ".join(bilingual_terms)) if part).strip()
+        query_lower = expanded_query.lower()
+        query_tokens = _tokenize_kb(expanded_query)
         prior_tokens = _tokenize_kb(prior_context_text or "")
         scored: list[dict[str, Any]] = []
 
@@ -1116,6 +1131,101 @@ class KnowledgeRepository:
 
         scored.sort(key=lambda a: (a["match_score"], a.get("verified_count", 0)), reverse=True)
         return scored[: max(1, limit)]
+
+    def learn_from_resolution(
+        self,
+        *,
+        title: str,
+        category: str,
+        summary: str,
+        steps: list[str],
+        symptom_keywords: list[str],
+        product_version: str = "Auto-Learned",
+        increment_verified: bool = True,
+    ) -> dict[str, Any] | None:
+        """Autonomously distill or reinforce a reusable Knowledge Base article from verified outcomes or research."""
+        clean_title = " ".join((title or "").split())[:140].strip()
+        clean_summary = " ".join((summary or "").split())[:500].strip()
+        clean_steps = [" ".join(str(s).split())[:320].strip() for s in (steps or []) if str(s).strip()][:5]
+        if len(clean_title) < 5 or (not clean_summary and not clean_steps):
+            return None
+
+        from app.agents.issue_classifier import extract_bilingual_search_terms
+
+        merged_keywords: list[str] = []
+        seen_kw: set[str] = set()
+        for raw_kw in [*(symptom_keywords or []), *extract_bilingual_search_terms(f"{clean_title} {clean_summary}")]:
+            kw = " ".join(str(raw_kw).strip().lower().split())[:48]
+            if len(kw) < 2 or kw in _KB_STOPWORDS or kw in seen_kw:
+                continue
+            seen_kw.add(kw)
+            merged_keywords.append(kw)
+            if len(merged_keywords) >= 16:
+                break
+
+        cat = (category or "general_inquiry").strip() or "general_inquiry"
+        new_title_tokens = _tokenize_kb(clean_title)
+        existing_articles = self.list_articles(category=cat if cat != "general_inquiry" else None)
+        best_match: dict[str, Any] | None = None
+        best_overlap = 0
+        for art in existing_articles:
+            art_title = str(art.get("title") or "").strip()
+            if art_title.lower() == clean_title.lower():
+                best_match = art
+                break
+            art_title_tokens = _tokenize_kb(art_title)
+            title_overlap = len(new_title_tokens & art_title_tokens)
+            art_kws = {str(k).strip().lower() for k in (art.get("symptom_keywords") or []) if str(k).strip()}
+            kw_overlap = len(set(merged_keywords) & art_kws)
+            if title_overlap >= max(2, len(new_title_tokens) // 2 + 1) or (title_overlap >= 1 and kw_overlap >= 2):
+                score = title_overlap * 2 + kw_overlap
+                if score > best_overlap:
+                    best_overlap = score
+                    best_match = art
+
+        now = utcnow_iso()
+        if best_match is not None:
+            combined_kws = list(
+                dict.fromkeys(
+                    [str(k).strip().lower() for k in (best_match.get("symptom_keywords") or []) if str(k).strip()]
+                    + merged_keywords
+                )
+            )[:18]
+            next_verified = int(best_match.get("verified_count") or 0) + (1 if increment_verified else 0)
+            self.db.execute(
+                """
+                UPDATE knowledge_articles
+                SET symptom_keywords_json = ?, verified_count = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (json.dumps(combined_kws), next_verified, now, best_match["id"]),
+            )
+            row = self.db.fetch_one("SELECT * FROM knowledge_articles WHERE id = ?", (best_match["id"],))
+            return self._deserialize(row or {})
+
+        article_id = new_id("kb_auto")
+        initial_verified = 1 if increment_verified else 0
+        self.db.execute(
+            """
+            INSERT INTO knowledge_articles
+                (id, title, category, product_version, symptom_keywords_json, steps_json, summary, verified_count, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                article_id,
+                clean_title,
+                cat,
+                (product_version or "Auto-Learned").strip(),
+                json.dumps(merged_keywords),
+                json.dumps(clean_steps or [clean_summary]),
+                clean_summary or clean_title,
+                initial_verified,
+                now,
+                now,
+            ),
+        )
+        row = self.db.fetch_one("SELECT * FROM knowledge_articles WHERE id = ?", (article_id,))
+        return self._deserialize(row or {})
 
     @staticmethod
     def format_for_prompt(articles: list[dict[str, Any]]) -> str:
