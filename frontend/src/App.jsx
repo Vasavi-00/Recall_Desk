@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
 import {
-  ArrowRight,
   ArrowUp,
   Brain,
   CheckCircle2,
@@ -38,24 +37,6 @@ import { IntelligenceCenter } from "./components/IntelligenceCenter";
 import { SettingsPage } from "./components/SettingsPage";
 import { PrivacyPolicyPage, TermsConditionsPage } from "./components/LegalPages";
 import { AttachmentChipList, AttachmentPicker, formatAttachmentsForPrompt } from "./components/ui/AttachmentPicker";
-
-const GUEST_STARTER_PROMPTS = [
-  {
-    tag: "CRASH",
-    title: "Windows startup crash after sync",
-    prompt: "My desktop app keeps crashing on startup on Windows 11 right after sync. I already tried restarting and reinstalling, neither worked.",
-  },
-  {
-    tag: "AUTH",
-    title: "HTTP 429 & cookie drops behind proxy",
-    prompt: "Our web app throws HTTP 429 and drops session cookies behind our reverse proxy after login. Explain why and what to check next.",
-  },
-  {
-    tag: "HISTORY",
-    title: "Continue from an earlier ticket",
-    prompt: "It is still happening today. Review what failed previously and suggest the next step.",
-  },
-];
 
 const SUPPORT_TOUR_STEPS = [
   {
@@ -301,27 +282,6 @@ function GuestChatWelcome({ onOpenAuth, onStartedWithPrompt, onOpenLegal }) {
                 </button>
               </div>
             </form>
-
-            <div className="starter-prompt-grid" style={{ maxWidth: 740 }}>
-              {GUEST_STARTER_PROMPTS.map((item) => (
-                <button
-                  key={item.tag}
-                  type="button"
-                  className="starter-prompt-btn"
-                  onClick={() => handleSendAttempt(item.prompt)}
-                >
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                    <span className="mono" style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--accent)", letterSpacing: "0.06em" }}>
-                      {item.tag}
-                    </span>
-                    <ArrowRight size={13} color="var(--text-muted)" />
-                  </div>
-                  <div style={{ fontSize: "0.84rem", fontWeight: 600, color: "var(--text)", lineHeight: 1.35 }}>
-                    {item.title}
-                  </div>
-                </button>
-              ))}
-            </div>
 
             <footer style={{ marginTop: 2, display: "flex", alignItems: "center", justifyContent: "center", gap: 18, flexWrap: "wrap", fontSize: "0.78rem", color: "var(--text-muted)" }}>
               <a
