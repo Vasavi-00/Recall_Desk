@@ -51,27 +51,17 @@ export function AuthPage({ initialMode = "login", pendingPrompt = "", onBack, on
             RecallDesk reads isolated customer memory, matches internal Knowledge Base playbooks,
             and blocks troubleshooting steps that already failed.
           </p>
-
-          <div className="auth-ledger-card">
-            <div className="mono" style={{ fontSize: "0.7rem", letterSpacing: "0.07em", color: "#93C5FD", fontWeight: 600 }}>
-              CONTINUITY TRACE EXAMPLE
-            </div>
-            <div className="auth-ledger-row" style={{ borderLeftColor: "#F87171" }}>
-              <div className="mono" style={{ fontSize: "0.7rem", color: "#FCA5A5" }}>
-                SESSION 01 · OUTCOME RECORDED: FAILED
+          <div style={{ display: "grid", gap: 12, marginTop: 32, maxWidth: 420 }}>
+            {[
+              "Per-customer isolated Hindsight memory banks",
+              "Failed-solution detection before recommendations are sent",
+              "Chronological memory timelines and Knowledge Base matching",
+            ].map((item) => (
+              <div key={item} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.9rem", color: "#E5E7EB" }}>
+                <CheckCircle2 size={16} color="#14B8A6" />
+                <span>{item}</span>
               </div>
-              <div style={{ fontSize: "0.84rem", color: "#E5E7EB" }}>
-                Restarted desktop sync and reset password. Issue persisted on Windows 11.
-              </div>
-            </div>
-            <div className="auth-ledger-row" style={{ borderLeftColor: "#34D399" }}>
-              <div className="mono" style={{ fontSize: "0.7rem", color: "#6EE7B7" }}>
-                SESSION 02 · EFFORT SHIELD ACTIVE
-              </div>
-              <div style={{ fontSize: "0.84rem", color: "#F9FAFB" }}>
-                Skipped failed steps automatically and routed directly to Safe Mode diagnostics.
-              </div>
-            </div>
+            ))}
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.8rem", color: "#94A3B8" }}>
